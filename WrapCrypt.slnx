@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="WrapCrypt/WrapCrypt.vcxproj" Id="3ba71713-7359-4570-b856-32317046684b" />
+</Solution>
