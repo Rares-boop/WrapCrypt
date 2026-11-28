@@ -63,6 +63,7 @@ int aes_cbc_encrypt_file(const AES_KEY* enc, const char* input, const char* outp
 	unsigned char iv[AES_IV_LEN];
 	unsigned int bytes_read = 0;
 	unsigned char bytes_filled = 0;
+	unsigned char iobuf[4096];
 
 	if (!enc || !input || !output) {
 		fprintf(stderr, "AES Encryption arguments missing or not set\n");
@@ -72,6 +73,10 @@ int aes_cbc_encrypt_file(const AES_KEY* enc, const char* input, const char* outp
 	f = fopen(input, "rb");
 	if (!f) {
 		fprintf(stderr, "File input could not be opened\n");
+		goto cleanup;
+	}
+	if (setvbuf(f, (char*)iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+		fprintf(stderr, "IO buffer not set\n");
 		goto cleanup;
 	}
 
@@ -134,6 +139,7 @@ cleanup:
 		fclose(f);
 		f = NULL;
 	}
+	SecureZeroMemory(iobuf, sizeof(iobuf));
 
 	if (fenc) {
 		if (fclose(fenc) != 0) {
@@ -162,6 +168,7 @@ int aes_cbc_decrypt_file(const AES_KEY* dec, const char* input, const char* outp
 	unsigned long no_aes_blocks = 0;
 	unsigned long block_counter = 0;
 	unsigned char pad = 0;
+	unsigned char iobuf[4096];
 
 	if (!dec || !input || !output) {
 		fprintf(stderr, "AES Dectyption arguments missing or not set\n");
@@ -177,6 +184,10 @@ int aes_cbc_decrypt_file(const AES_KEY* dec, const char* input, const char* outp
 	fdec = fopen(output, "wb");
 	if (!fdec) {
 		fprintf(stderr, "File output could not be opened\n");
+		goto cleanup;
+	}
+	if (setvbuf(fdec, (char*)iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+		fprintf(stderr, "IO buffer not set\n");
 		goto cleanup;
 	}
 
@@ -266,6 +277,7 @@ cleanup:
 		fdec = NULL;
 		if (rc != 0) remove(output);
 	}
+	SecureZeroMemory(iobuf, sizeof(iobuf));
 
 	SecureZeroMemory(restored_block, AES_BLOCK_SIZE);
 
@@ -284,6 +296,7 @@ int aes_pcbc_encrypt_file(const AES_KEY* enc, const char* input, const char* out
 	unsigned char temp_block[AES_BLOCK_SIZE];
 	unsigned char bytes_read = 0;
 	unsigned char bytes_filled = 0;
+	unsigned char iobuf[4096];
 
 	if (!enc || !input || !output) {
 		fprintf(stderr, "AES encryption arguments missing or not set\n");
@@ -293,6 +306,10 @@ int aes_pcbc_encrypt_file(const AES_KEY* enc, const char* input, const char* out
 	f = fopen(input, "rb");
 	if (!f) {
 		fprintf(stderr, "File input could not be opened\n");
+		goto cleanup;
+	}
+	if (setvbuf(f, (char*)iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+		fprintf(stderr, "IO buffer not set\n");
 		goto cleanup;
 	}
 
@@ -361,6 +378,7 @@ cleanup:
 		fclose(f);
 		f = NULL;
 	}
+	SecureZeroMemory(iobuf, sizeof(iobuf));
 
 	if (fenc) {
 		if (fclose(fenc) != 0) {
@@ -392,6 +410,7 @@ int aes_pcbc_decrypt_file(const AES_KEY* dec, const char* input, const char* out
 	unsigned long no_aes_blocks = 0;
 	unsigned long block_counter = 0;
 	unsigned char pad = 0;
+	unsigned char iobuf[4096];
 
 	if (!dec || !input || !output) {
 		fprintf(stderr, "AES Decryption arguments missing\n");
@@ -407,6 +426,10 @@ int aes_pcbc_decrypt_file(const AES_KEY* dec, const char* input, const char* out
 	fdec = fopen(output, "wb");
 	if (!fdec) {
 		fprintf(stderr, "File output could not be opened\n");
+		goto cleanup;
+	}
+	if (setvbuf(fdec, (char*)iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+		fprintf(stderr, "IO buffer not set\n");
 		goto cleanup;
 	}
 
@@ -512,6 +535,7 @@ cleanup:
 		fdec = NULL;
 		if (rc != 0) remove(output);
 	}
+	SecureZeroMemory(iobuf, sizeof(iobuf));
 
 	SecureZeroMemory(restored_block, AES_BLOCK_SIZE);
 	SecureZeroMemory(previous_block, AES_BLOCK_SIZE);

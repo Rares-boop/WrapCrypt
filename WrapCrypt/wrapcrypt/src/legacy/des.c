@@ -1,5 +1,6 @@
 
 #include <wrapcrypt/legacy/des.h>
+#include <wrapcrypt/common.h>
 #include <stdio.h>
 #include <Windows.h>
 #include <openssl/rand.h>
@@ -35,8 +36,8 @@ int set_des_key(DES_cblock* key, DES_key_schedule* schedule) {
 
 cleanup:
 	if (rc != 0) {
-		if (key) secure_wipe(key, DES_KEY_SZ);
-		if (schedule) secure_wipe(schedule, DES_SCHEDULE_SZ);
+		if (key) wcr_secure_wipe(key, DES_KEY_SZ);
+		if (schedule) wcr_secure_wipe(schedule, DES_SCHEDULE_SZ);
 	}
 
 	return rc;
@@ -53,6 +54,7 @@ int des_cbc_encrypt_file(const DES_key_schedule* schedule, const char* input, co
 	unsigned char iv[DES_IV_SIZE];
 	unsigned int bytes_read = 0;
 	unsigned char bytes_filled = 0;
+	unsigned char iobuf[4096];
 
 	if (!schedule || !input || !output) {
 		fprintf(stderr, "Invalid arguments for DES file encryption\n");
@@ -62,6 +64,10 @@ int des_cbc_encrypt_file(const DES_key_schedule* schedule, const char* input, co
 	f = fopen(input, "rb");
 	if (!f) {
 		fprintf(stderr, "File input could not be opened\n");
+		goto cleanup;
+	}
+	if (setvbuf(f, (char*)iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+		fprintf(stderr, "IO buffer not set\n");
 		goto cleanup;
 	}
 
@@ -127,6 +133,7 @@ cleanup:
 		}
 		f = NULL;
 	}
+	SecureZeroMemory(iobuf, sizeof(iobuf));
 
 	if (fenc) {
 		if (fclose(fenc) != 0) {
@@ -156,6 +163,7 @@ int des_cbc_decrypt_file(const DES_key_schedule* schedule, const char* input, co
 	unsigned long no_des_blocks = 0;
 	unsigned long block_counter = 0;
 	unsigned char pad = 0;
+	unsigned char iobuf[4096];
 
 	if (!schedule || !input || !output) {
 		fprintf(stderr, "Invalid arguments for DES file decryption\n");
@@ -171,6 +179,10 @@ int des_cbc_decrypt_file(const DES_key_schedule* schedule, const char* input, co
 	fdec = fopen(output, "wb");
 	if (!fdec) {
 		fprintf(stderr, "File output could not be opened\n");
+		goto cleanup;
+	}
+	if (setvbuf(fdec, (char*)iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+		fprintf(stderr, "IO buffer not set\n");
 		goto cleanup;
 	}
 
@@ -276,6 +288,7 @@ cleanup:
 		fdec = NULL;
 		if (rc != 0) remove(output);
 	}
+	SecureZeroMemory(iobuf, sizeof(iobuf));
 
 	SecureZeroMemory(restored_block, DES_BLOCK_SIZE);
 

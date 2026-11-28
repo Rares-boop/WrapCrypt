@@ -74,7 +74,7 @@
     <ClCompile>
       <WarningLevel>Level4</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;NOCRYPT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalIncludeDirectories>C:\Users\Rares\Desktop\openssl111l-build\include;$(ProjectDir)wrapcrypt\include;$(ProjectDir)wrapcrypt\src</AdditionalIncludeDirectories>
@@ -141,9 +141,10 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp" />
+    <ClCompile Include="main.c" />
     <ClCompile Include="wrapcrypt\src\aes\aes.c" />
-    <ClCompile Include="wrapcrypt\src\common\wipe.c" />
+    <ClCompile Include="wrapcrypt\src\common\common.c" />
+    <ClCompile Include="wrapcrypt\src\common\fsutil.c" />
     <ClCompile Include="wrapcrypt\src\ecdsa\ecdsa.c" />
     <ClCompile Include="wrapcrypt\src\legacy\des.c" />
     <ClCompile Include="wrapcrypt\src\rsa\rsa.c" />
@@ -152,6 +153,7 @@
     <ClInclude Include="wrapcrypt\include\wrapcrypt\aes.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\common.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\ecdsa.h" />
+    <ClInclude Include="wrapcrypt\include\internal\fsutil.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\des.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h" />
   </ItemGroup>

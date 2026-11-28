@@ -5,15 +5,14 @@
 #define ECDSA_PRIV "ECDSAPrivKey.pem"
 
 #include <openssl/ec.h>
+#include <wrapcrypt/common.h>
 
 #ifdef  __cplusplus
 extern "C" {
 #endif
 
-	typedef enum { KEY_OK, KEY_MISSING, KEY_ERROR, KEY_CREATED } key_status;
-
 	int load_ec_keypair(EC_KEY** ec_keypair, int nid, const char* path,
-		const char* password, key_status* out_status);
+		const char* password, wcr_key_status* out_status);
 	int generate_ec_keypair(EC_KEY** ec_keypair, int nid);
 
 #ifdef __cplusplus

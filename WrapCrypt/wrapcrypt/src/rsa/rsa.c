@@ -1,61 +1,6 @@
 #include <wrapcrypt/rsa.h>
-
-typedef enum { KEY_OK, KEY_MISSING, KEY_ERROR } key_status;
-
-static int init_rsa_folder(const char* path) {
-	if (path == NULL) {
-		return -1;
-	}
-
-	if (_mkdir(path) != 0) {
-		if (errno != EEXIST) {
-			perror("_mkdir");
-			return -1;
-		}
-	}
-
-	DWORD attrs = GetFileAttributesA(path);
-	if (attrs != INVALID_FILE_ATTRIBUTES)
-		SetFileAttributesA(path, attrs | FILE_ATTRIBUTE_HIDDEN);
-
-	return 0;
-}
-
-static int commit_file(FILE** fp, const char* tmp_path, const char* final_path) {
-	int rc = 0;
-
-	if (fflush(*fp) != 0) { perror("fflush");  rc = -1; }
-	if (!rc && _commit(_fileno(*fp))) { perror("_commit"); rc = -1; }
-	if (fclose(*fp) != 0) { perror("fclose");  rc = -1; }
-	*fp = NULL;
-	if (rc) return -1;
-
-	if (!MoveFileExA(tmp_path, final_path,
-		MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-		fprintf(stderr, "MoveFileExA failed: %lu\n", GetLastError());
-		return -1;
-	}
-	return 0;
-}
-
-static char* join_path(const char* base, const char* suffix) {
-	size_t total = strlen(base) + 1 + strlen(suffix) + 1;
-	char* p = (char*)malloc(total);
-	if (!p) return NULL;
-	snprintf(p, total, "%s/%s", base, suffix);
-	return p;
-}
-
-static void remove_stale_tmp(const char* path) {
-	char* pub_tmp = join_path(path, RSA_PUB  ".tmp");
-	char* priv_tmp = join_path(path, RSA_PRIV ".tmp");
-
-	if (pub_tmp)  (void)remove(pub_tmp);
-	if (priv_tmp) (void)remove(priv_tmp);
-
-	free(pub_tmp);
-	free(priv_tmp);
-}
+#include <internal/fsutil.h>
+#include <wrapcrypt/common.h>
 
 void clear_rsa_password(char** password) {
 	if (!password || !*password) {
@@ -74,18 +19,18 @@ void rsa_free_key(RSA** key) {
 	*key = NULL;
 }
 
-static RSA* check_folder(const char* path, char** password, key_status* status) {
+static RSA* check_folder(const char* path, char** password, wcr_key_status* status) {
 	char* priv_path = NULL;
 	FILE* fpriv = NULL;
 	RSA* rsa_keypair = NULL;
-	*status = KEY_ERROR;
+	*status = WCR_KEY_ERROR;
 
 	if (!path || !password || !*password) {
 		fprintf(stderr, "Path or password not set\n");
 		goto cleanup;
 	}
 
-	priv_path = join_path(path, RSA_PRIV);
+	priv_path = wcr_join_path(path, RSA_PRIV);
 	if (!priv_path) {
 		perror("Path in the RSA folder not allocated");
 		goto cleanup;
@@ -95,7 +40,7 @@ static RSA* check_folder(const char* path, char** password, key_status* status) 
 	fpriv = fopen(priv_path, "rb");
 	if (!fpriv) {
 		if (errno == ENOENT) {
-			*status = KEY_MISSING;
+			*status = WCR_KEY_MISSING;
 		}
 		else {
 			perror("Private key file could not be opened");
@@ -110,7 +55,7 @@ static RSA* check_folder(const char* path, char** password, key_status* status) 
 		goto cleanup;
 	}
 
-	*status = KEY_OK;
+	*status = WCR_KEY_OK;
 
 cleanup:
 	if (fpriv) {
@@ -134,10 +79,10 @@ static int save_rsa_keypair(RSA* rsa_keypair, const char* path, char** password)
 	FILE* fpriv = NULL;
 	EVP_PKEY* pkey = NULL;
 
-	pub_path = join_path(path, RSA_PUB);
-	priv_path = join_path(path, RSA_PRIV);
-	pub_tmp = join_path(path, RSA_PUB  ".tmp");
-	priv_tmp = join_path(path, RSA_PRIV ".tmp");
+	pub_path = wcr_join_path(path, RSA_PUB);
+	priv_path = wcr_join_path(path, RSA_PRIV);
+	pub_tmp = wcr_join_path(path, RSA_PUB  ".tmp");
+	priv_tmp = wcr_join_path(path, RSA_PRIV ".tmp");
 	if (!pub_path || !priv_path || !pub_tmp || !priv_tmp) {
 		perror("Path for saving could not be allocated");
 		goto cleanup;
@@ -182,8 +127,8 @@ static int save_rsa_keypair(RSA* rsa_keypair, const char* path, char** password)
 		goto cleanup;
 	}
 
-	if (commit_file(&fpub, pub_tmp, pub_path) != 0) goto cleanup;
-	if (commit_file(&fpriv, priv_tmp, priv_path) != 0) goto cleanup;
+	if (wcr_commit_file(&fpub, pub_tmp, pub_path) != 0) goto cleanup;
+	if (wcr_commit_file(&fpriv, priv_tmp, priv_path) != 0) goto cleanup;
 
 	rc = 0;
 
@@ -228,11 +173,11 @@ cleanup:
 }
 
 static RSA* get_keypair(int bits, const char* path, char** password) {
-	key_status status;
+	wcr_key_status status;
 	RSA* rsa_keypair = check_folder(path, password, &status);
 
-	if (status == KEY_OK)    return rsa_keypair;
-	if (status == KEY_ERROR) return NULL;
+	if (status == WCR_KEY_OK)    return rsa_keypair;
+	if (status == WCR_KEY_ERROR) return NULL;
 
 	if (bits < RSA_MIN_SIZE) {
 		fprintf(stderr, "RSA key size too small (min %d)\n", RSA_MIN_SIZE);
@@ -272,12 +217,12 @@ int load_rsa_keys(RSA** rsa_keypair, int bits, const char* path, char** password
 	}
 
 	// create the folder where the rsa key will be stored
-	if (init_rsa_folder(path) != 0) {
+	if (wcr_init_folder(path) != 0) {
 		fprintf(stderr, "Folder could not be created\n");
 		goto cleanup;
 	}
 
-	remove_stale_tmp(path);
+	wcr_remove_stale_tmp(path, RSA_PUB ".tmp", RSA_PRIV ".tmp");
 
 	*rsa_keypair = get_keypair(bits, path, password);
 	if (!*rsa_keypair) {

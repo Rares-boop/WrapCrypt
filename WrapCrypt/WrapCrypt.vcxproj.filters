@@ -15,7 +15,7 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp">
+    <ClCompile Include="main.c">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="wrapcrypt\src\rsa\rsa.c">
@@ -30,7 +30,10 @@
     <ClCompile Include="wrapcrypt\src\legacy\des.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="wrapcrypt\src\common\wipe.c">
+    <ClCompile Include="wrapcrypt\src\common\common.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="wrapcrypt\src\common\fsutil.c">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -48,6 +51,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\common.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="wrapcrypt\include\internal\fsutil.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
