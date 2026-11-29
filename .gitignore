@@ -105,3 +105,19 @@ $RECYCLE.BIN/
 .idea/
 *.swp
 *~
+
+# Visual Studio
+.vs/
+Debug/
+Release/
+x64/
+*.user
+
+# scratch
+test.c
+scratch/
+*.mp4
+*.enc
+
+# smoke test
+wc_test_*

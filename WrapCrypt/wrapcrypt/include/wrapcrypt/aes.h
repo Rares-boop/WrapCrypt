@@ -28,6 +28,12 @@ extern "C" {
 	int aes_pcbc_encrypt_file(const AES_KEY* enc, const char* input, const char* output);
 	int aes_pcbc_decrypt_file(const AES_KEY* dec, const char* input, const char* output);
 
+	int aes_cfb_encrypt_file(const AES_KEY* enc, const char* input, const char* output);
+	int aes_cfb_decrypt_file(const AES_KEY* enc, const char* input, const char* output);
+
+	int aes_ofb_encrypt_file(const AES_KEY* enc, const char* input, const char* output);
+	int aes_ofb_decrypt_file(const AES_KEY* enc, const char* input, const char* output);
+
 	void wipe_aes_key(AES_KEY* key);
 	int run_wycheproof(const char* vectors);
 

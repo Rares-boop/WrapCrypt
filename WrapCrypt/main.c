@@ -1,7 +1,8 @@
 /*
- * wrapcrypt smoke test: AES (CBC/PCBC), DES (CBC), RSA and ECDSA keystores.
+ * wrapcrypt smoke test: AES (CBC/PCBC/CFB/OFB), DES (CBC), RSA and ECDSA keystores.
  * Prints PASS/FAIL per check and returns the number of failures.
  */
+#define _CRT_SECURE_NO_WARNINGS
 
 #include <wrapcrypt/aes.h>
 #include <wrapcrypt/legacy/des.h>
@@ -109,22 +110,27 @@ static int aes_make_keys(int nbytes, AES_KEY* enc, AES_KEY* dec) {
 	return set_aes_key(&k, nbytes, enc, dec);
 }
 
-static void test_aes_mode(const char* name, file_fn enc_fn, file_fn dec_fn, int nbytes) {
+/* stream = 1 for CFB/OFB/CTR: decryption uses the encrypt key schedule, no padding,
+   so any length after the IV is valid and only a file shorter than the IV must fail. */
+static void test_aes_mode(const char* name, file_fn enc_fn, file_fn dec_fn, int nbytes, int stream) {
 	AES_KEY enc, dec;
+	const AES_KEY* dkey;
 	char msg[128];
 	int ok = 1;
 	size_t i;
+	FILE* f;
 
 	if (aes_make_keys(nbytes, &enc, &dec) != 0) {
 		snprintf(msg, sizeof(msg), "AES-%d %s: set_aes_key", nbytes * 8, name);
 		check(0, msg);
 		return;
 	}
+	dkey = stream ? &enc : &dec;
 
 	for (i = 0; i < NSIZES; i++) {
 		if (write_random_file(PLAIN, SIZES[i]) != 0 ||
 			enc_fn(&enc, PLAIN, ENC) != 0 ||
-			dec_fn(&dec, ENC, DEC) != 0 ||
+			dec_fn(dkey, ENC, DEC) != 0 ||
 			!files_equal(PLAIN, DEC)) {
 			printf("       roundtrip failed at %u bytes\n", (unsigned)SIZES[i]);
 			ok = 0;
@@ -133,9 +139,17 @@ static void test_aes_mode(const char* name, file_fn enc_fn, file_fn dec_fn, int 
 	snprintf(msg, sizeof(msg), "AES-%d %s: roundtrip on %u file sizes", nbytes * 8, name, (unsigned)NSIZES);
 	check(ok, msg);
 
-	truncate_copy(ENC, BAD);
-	snprintf(msg, sizeof(msg), "AES-%d %s: rejects truncated ciphertext", nbytes * 8, name);
-	check(dec_fn(&dec, BAD, DEC) != 0, msg);
+	if (stream) {
+		f = fopen(BAD, "wb");
+		if (f) { fwrite("short", 1, 5, f); fclose(f); }
+		snprintf(msg, sizeof(msg), "AES-%d %s: rejects a file shorter than the IV", nbytes * 8, name);
+		check(f && dec_fn(dkey, BAD, DEC) != 0, msg);
+	}
+	else {
+		truncate_copy(ENC, BAD);
+		snprintf(msg, sizeof(msg), "AES-%d %s: rejects truncated ciphertext", nbytes * 8, name);
+		check(dec_fn(dkey, BAD, DEC) != 0, msg);
+	}
 
 	wipe_aes_key(&enc);
 	wipe_aes_key(&dec);
@@ -146,10 +160,14 @@ static void test_aes(void) {
 	unsigned char* k;
 
 	printf("\n== AES ==\n");
-	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_128_BYTES);
-	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_192_BYTES);
-	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_256_BYTES);
-	test_aes_mode("PCBC", aes_pcbc_encrypt_file, aes_pcbc_decrypt_file, AES_256_BYTES);
+	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_128_BYTES, 0);
+	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_192_BYTES, 0);
+	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_256_BYTES, 0);
+	test_aes_mode("PCBC", aes_pcbc_encrypt_file, aes_pcbc_decrypt_file, AES_256_BYTES, 0);
+	test_aes_mode("CFB", aes_cfb_encrypt_file, aes_cfb_decrypt_file, AES_128_BYTES, 1);
+	test_aes_mode("CFB", aes_cfb_encrypt_file, aes_cfb_decrypt_file, AES_256_BYTES, 1);
+	test_aes_mode("OFB", aes_ofb_encrypt_file, aes_ofb_decrypt_file, AES_128_BYTES, 1);
+	test_aes_mode("OFB", aes_ofb_encrypt_file, aes_ofb_decrypt_file, AES_256_BYTES, 1);
 
 	/* invalid key length must fail (buffer really is 20 bytes, so the wipe stays in bounds) */
 	k = (unsigned char*)malloc(20);
@@ -315,4 +333,3 @@ int main(void) {
 	ERR_free_strings();
 	return g_fail;
 }
-
