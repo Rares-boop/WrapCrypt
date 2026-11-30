@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <Windows.h>
+#include <wrapcrypt/common.h>
 
 #define AES_IV_LEN AES_BLOCK_SIZE   /* 16 */
 #define AES_128_BYTES 16
@@ -36,8 +37,10 @@ extern "C" {
 	int aes_ctr_encrypt_file(const AES_KEY* enc, const char* input, const char* output);
 	int aes_ctr_decrypt_file(const AES_KEY* enc, const char* input, const char* output);
 
-	void wipe_aes_key(AES_KEY* key);
-	int run_wycheproof(const char* vectors);
+	int aes_save_master_key(const char* dir, const char* name, const char* password,
+		const unsigned char* master_key, size_t key_len);
+	int aes_load_master_key(const char* dir, const char* name, const char* password,
+		unsigned char* key_out, size_t key_len, wcr_key_status* out_status);
 
 #ifdef __cplusplus
 }

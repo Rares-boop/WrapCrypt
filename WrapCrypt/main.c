@@ -155,8 +155,8 @@ static void test_aes_mode(const char* name, file_fn enc_fn, file_fn dec_fn, int 
 		check(dec_fn(dkey, BAD, DEC) != 0, msg);
 	}
 
-	wipe_aes_key(&enc);
-	wipe_aes_key(&dec);
+	wcr_secure_wipe(&enc, sizeof(enc));
+	wcr_secure_wipe(&dec, sizeof(dec));
 }
 
 static void test_aes(void) {

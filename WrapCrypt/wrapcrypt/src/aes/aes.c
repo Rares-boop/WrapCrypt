@@ -1,5 +1,12 @@
 #include <wrapcrypt/aes.h>
-#include <wrapcrypt/common.h>
+#include <internal/fsutil.h>
+#include <openssl/evp.h>
+
+#define MK_SALT_LEN      16
+#define MK_ITERATIONS    600000
+#define MK_MAGIC         "WCRK"
+#define MK_VERSION       1
+#define MK_WRAP_OVERHEAD 8       /* AES key wrap adds 8 bytes */
 
 int set_aes_key(const unsigned char* key, size_t key_len, AES_KEY* enc, AES_KEY* dec) {
 	int rc = -1;
@@ -1069,12 +1076,100 @@ cleanup:
 	return rc;
 }
 
-void wipe_aes_key(AES_KEY* key) {
-	if (!key) {
-		return;
+int aes_save_master_key(const char* dir, const char* name, const char* password,
+	const unsigned char* master_key, size_t key_len) { 
+	int rc = -1;
+	char* key_path = NULL;
+	unsigned char* kek = NULL;
+	unsigned char* salt = NULL;
+	AES_KEY* kek_key = NULL;
+	unsigned char* wrapped_key = NULL;
+
+	if (!dir || !name || !password || !master_key || (key_len != AES_128_BYTES &&
+		key_len != AES_192_BYTES && key_len != AES_256_BYTES)) {
+		fprintf(stderr, "Invalid arguments for saving AES master key\n");
 	}
 
-	SecureZeroMemory(key, sizeof(AES_KEY));
-}
+	if (wcr_init_folder(dir) != 0) {
+		fprintf(stderr, "Folder for AES master key could not be initialized\n");
+		goto cleanup;
+	}
 
+	key_path = wcr_join_path(dir, name);
+	if (!key_path) {
+		fprintf(stderr, "Path could not be set\n");
+		goto cleanup;
+	}
+
+	kek = (unsigned char*)malloc(sizeof(unsigned char) * key_len);
+	if (!kek) {
+		fprintf(stderr, "Master key could not be allocated\n");
+		goto cleanup;
+	}
+
+	salt = (unsigned char*)malloc(sizeof(unsigned char) * MK_SALT_LEN);
+	if (!salt) {
+		fprintf(stderr, "Salt could not be allocated\n");
+		goto cleanup;
+	}
+
+	if (PKCS5_PBKDF2_HMAC(password, (int)strlen(password), salt, MK_SALT_LEN,
+		MK_ITERATIONS, EVP_sha256(), (int)key_len, kek) != 1) {
+		fprintf(stderr, "Error generating kek key\n");
+		ERR_print_errors_fp(stderr);
+		goto cleanup;
+	}
+
+	if (AES_set_encrypt_key(kek, (int) key_len * 8, kek_key) != 0) {
+		fprintf(stderr, "Error setting AES key\n");
+		ERR_print_errors_fp(stderr);
+		goto cleanup;
+	}
+
+	wrapped_key = (unsigned char*)malloc(sizeof(unsigned char) 
+		* ((int)key_len + MK_WRAP_OVERHEAD));
+	if (!wrapped_key) {
+		fprintf(stderr, "Error genrating wrapped key\n");
+		ERR_print_errors_fp(stderr);
+		goto cleanup;
+	}
+
+	if (AES_wrap_key(kek_key, NULL, wrapped_key, master_key, (int)key_len) != 1) {
+		fprintf(stderr, "Error wrapping the master key\n");
+		ERR_print_errors_fp(stderr);
+		goto cleanup;
+	}
+
+	rc = 0;
+
+cleanup:
+	if (key_path) {
+		free(key_path);
+		key_path = NULL;
+	}
+
+	if (kek) {
+		wcr_secure_wipe(kek, key_len);
+		free(kek);
+		kek = NULL;
+	}
+
+	if (salt) {
+		free(salt);
+		salt = NULL;
+	}
+
+	if (kek_key) {
+		wcr_secure_wipe(kek_key, sizeof(AES_KEY));
+		free(kek_key);
+		kek_key = NULL;
+	}
+	if (wrapped_key) {
+		wcr_secure_wipe(wrapped_key, ((int)key_len) + MK_WRAP_OVERHEAD);
+		free(wrapped_key);
+		wrapped_key = NULL;
+	}
+
+	return rc;
+}
 
