@@ -19,8 +19,7 @@
 extern "C" {
 #endif
 
-	int set_aes_key(unsigned char** key, int no_bytes,
-		AES_KEY* enc, AES_KEY* dec);
+	int set_aes_key(const unsigned char* key, size_t key_len, AES_KEY* enc, AES_KEY* dec);
 
 	int aes_cbc_encrypt_file(const AES_KEY* enc, const char* input, const char* output);
 	int aes_cbc_decrypt_file(const AES_KEY* dec, const char* input, const char* output);
@@ -33,6 +32,9 @@ extern "C" {
 
 	int aes_ofb_encrypt_file(const AES_KEY* enc, const char* input, const char* output);
 	int aes_ofb_decrypt_file(const AES_KEY* enc, const char* input, const char* output);
+
+	int aes_ctr_encrypt_file(const AES_KEY* enc, const char* input, const char* output);
+	int aes_ctr_decrypt_file(const AES_KEY* enc, const char* input, const char* output);
 
 	void wipe_aes_key(AES_KEY* key);
 	int run_wycheproof(const char* vectors);

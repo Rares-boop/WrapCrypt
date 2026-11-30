@@ -1,40 +1,29 @@
 #include <wrapcrypt/aes.h>
+#include <wrapcrypt/common.h>
 
-static void free_bytes_key(unsigned char** key, int no_bytes) {
-	if (!key || !*key) {
-		return;
-	}
-
-	if (no_bytes > 0) {
-		SecureZeroMemory(*key, no_bytes);
-	}
-
-	free(*key);
-	*key = NULL;
-}
-
-int set_aes_key(unsigned char** key, int no_bytes, AES_KEY* enc, AES_KEY* dec) {
+int set_aes_key(const unsigned char* key, size_t key_len, AES_KEY* enc, AES_KEY* dec) {
 	int rc = -1;
 
-	if (!key || !*key || (!enc && !dec)) {
+	if (!key || (!enc && !dec)) {
+		fprintf(stderr, "Invalid arguments for setting AES key\n");
 		goto cleanup;
 	}
 
-	if (no_bytes != AES_128_BYTES && no_bytes != AES_192_BYTES &&
-		no_bytes != AES_256_BYTES) {
+	if (key_len != AES_128_BYTES && key_len != AES_192_BYTES &&
+		key_len != AES_256_BYTES) {
 		fprintf(stderr, "Invalid key length\n");
 		goto cleanup;
 	}
 
 	if (enc) {
-		if (AES_set_encrypt_key(*key, no_bytes * 8, enc) != 0) {
+		if (AES_set_encrypt_key(key, (int) (key_len * 8), enc) != 0) {
 			fprintf(stderr, "AES Encrypt key could not be set\n");
 			goto cleanup;
 		}
 	}
 
 	if (dec) {
-		if (AES_set_decrypt_key(*key, no_bytes * 8, dec) != 0) {
+		if (AES_set_decrypt_key(key, (int) (key_len * 8), dec) != 0) {
 			fprintf(stderr, "AES Decrypt key could not be set\n");
 			goto cleanup;
 		}
@@ -44,12 +33,19 @@ int set_aes_key(unsigned char** key, int no_bytes, AES_KEY* enc, AES_KEY* dec) {
 
 cleanup:
 	if (rc != 0) {
-		if (enc) SecureZeroMemory(enc, sizeof(AES_KEY));
-		if (dec) SecureZeroMemory(dec, sizeof(AES_KEY));
+		if (enc) wcr_secure_wipe(enc, sizeof(AES_KEY));
+		if (dec) wcr_secure_wipe(dec, sizeof(AES_KEY));
 	}
 
-	free_bytes_key(key, no_bytes);
 	return rc;
+}
+
+static void ctr_increment(unsigned char ctr[AES_BLOCK_SIZE]) {
+	for (int i = AES_BLOCK_SIZE - 1;i >= 0;i--) {
+		if (++ctr[i] != 0) {
+			break;
+		}
+	}
 }
 
 int aes_cbc_encrypt_file(const AES_KEY* enc, const char* input, const char* output) {
@@ -555,6 +551,7 @@ int aes_cfb_encrypt_file(const AES_KEY* enc, const char* input, const char* outp
 	unsigned char iobuf[4096];
 
 	if (!enc || !input || !output) {
+		fprintf(stderr, "Invalid arguments for AES encryption\n");
 		goto cleanup;
 	}
 
@@ -897,6 +894,177 @@ cleanup:
 
 	SecureZeroMemory(restored_block, AES_BLOCK_SIZE);
 	SecureZeroMemory(previous_block, AES_BLOCK_SIZE);
+
+	return rc;
+}
+
+int aes_ctr_encrypt_file(const AES_KEY* enc, const char* input, const char* output) {
+	int rc = -1;
+	FILE* f = NULL, * fenc = NULL;
+
+	unsigned char plaintext_block[AES_BLOCK_SIZE];
+	unsigned char ciphertext_block[AES_BLOCK_SIZE];
+	unsigned char nonce_ctr[AES_BLOCK_SIZE];
+	size_t bytes_read = 0;
+	unsigned char iobuf[4096];
+
+	if (!enc || !input || !output) {
+		fprintf(stderr, "Invalid arguments for AES encryption\n");
+		goto cleanup;
+	}
+
+	f = fopen(input, "rb");
+	if (!f) {
+		fprintf(stderr, "File input could not be opened\n");
+		goto cleanup;
+	}
+	if (setvbuf(f, (char*) iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+		fprintf(stderr, "Input buffer not set\n");
+		goto cleanup;
+	}
+
+	fenc = fopen(output, "wb");
+	if (!fenc) {
+		fprintf(stderr, "File output could not be opened\n");
+		goto cleanup;
+	}
+
+	if (RAND_bytes(nonce_ctr, AES_BLOCK_SIZE) != 1) {
+		fprintf(stderr, "AES IV could not be initialized\n");
+		ERR_print_errors_fp(stderr);
+		goto cleanup;
+	}
+
+	if (fwrite(nonce_ctr, sizeof(unsigned char), AES_BLOCK_SIZE, fenc) != AES_BLOCK_SIZE) {
+		fprintf(stderr, "Write error on output file\n");
+		goto cleanup;
+	}
+
+	while ((bytes_read = fread(plaintext_block, sizeof(unsigned char), AES_BLOCK_SIZE, f)) > 0) {
+		AES_encrypt(nonce_ctr, ciphertext_block, enc);
+
+		for (size_t i = 0;i < bytes_read;i++) {
+			ciphertext_block[i] = ciphertext_block[i] ^ plaintext_block[i];
+		}
+
+		if (fwrite(ciphertext_block, sizeof(unsigned char), bytes_read, fenc) != bytes_read) {
+			fprintf(stderr, "Write error on output file\n");
+			goto cleanup;
+		}
+
+		ctr_increment(nonce_ctr);
+	}
+
+	if (ferror(f)) {
+		fprintf(stderr, "Read error on input file\n");
+		goto cleanup;
+	}
+
+	rc = 0;
+
+cleanup:
+	if (f) {
+		if (fclose(f) != 0) {
+			perror("fclose f");
+		}
+		f = NULL;
+	}
+	SecureZeroMemory(iobuf, sizeof(iobuf));
+	
+	if (fenc) {
+		if (fclose(fenc) != 0) {
+			perror("fclose fenc");
+			rc = -1;
+		}
+		fenc = NULL;
+		if (rc != 0) remove(output);
+	}
+
+	SecureZeroMemory(plaintext_block, AES_BLOCK_SIZE);
+	SecureZeroMemory(ciphertext_block, AES_BLOCK_SIZE);
+
+	return rc;
+}
+
+int aes_ctr_decrypt_file(const AES_KEY* enc, const char* input, const char* output) {
+	int rc = -1;
+	FILE* fenc = NULL, * fdec = NULL;
+
+	unsigned char restored_block[AES_BLOCK_SIZE];
+	unsigned char ciphertext_block[AES_BLOCK_SIZE];
+	unsigned char nonce_ctr[AES_BLOCK_SIZE];
+	size_t bytes_read;
+	unsigned char iobuf[4096];
+
+	if (!enc || !input || !output) {
+		fprintf(stderr, "Invalid arguments for AES decyrption\n");
+		goto cleanup;
+	}
+
+	fenc = fopen(input, "rb");
+	if (!fenc) {
+		fprintf(stderr, "File intput could not be opened\n");
+		goto cleanup;
+	}
+
+	fdec = fopen(output, "wb");
+	if (!fdec) {
+		fprintf(stderr, "File output could not be opened\n");
+		goto cleanup;
+	}
+	if (setvbuf(fdec, (char*) iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+		fprintf(stderr, "IO buffer not set\n");
+		goto cleanup;
+	}
+
+	if (fread(nonce_ctr, sizeof(unsigned char), AES_BLOCK_SIZE, fenc) != AES_BLOCK_SIZE) {
+		fprintf(stderr, "AES IV could not be read\n");
+		goto cleanup;
+	}
+
+	while ((bytes_read = fread(ciphertext_block, sizeof(unsigned char),
+		AES_BLOCK_SIZE, fenc)) > 0) {
+		AES_encrypt(nonce_ctr, restored_block, enc);
+
+		for (size_t i = 0;i < bytes_read;i++) {
+			restored_block[i] = restored_block[i] ^ ciphertext_block[i];
+		}
+
+		if (fwrite(restored_block, sizeof(unsigned char), bytes_read, fdec) != bytes_read) {
+			fprintf(stderr, "Write error on putput file\n");
+			goto cleanup;
+		}
+
+		ctr_increment(nonce_ctr);
+
+	}
+
+	if (ferror(fenc)) {
+		fprintf(stderr, "Read error on input file\n");
+		goto cleanup;
+	}
+
+	rc = 0;
+
+cleanup:
+	if (fenc) {
+		if (fclose(fenc) != 0) {
+			perror("fclose fenc");
+		}
+		fenc = NULL;
+	}
+
+	if (fdec) {
+		if (fclose(fdec) != 0) {
+			perror("fclose fdec");
+			rc = -1;
+		}
+		fdec = NULL;
+		if (rc != 0) remove(output);
+	}
+	SecureZeroMemory(iobuf, sizeof(iobuf));
+
+	SecureZeroMemory(restored_block, AES_BLOCK_SIZE);
 
 	return rc;
 }

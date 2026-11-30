@@ -1,5 +1,5 @@
 /*
- * wrapcrypt smoke test: AES (CBC/PCBC/CFB/OFB), DES (CBC), RSA and ECDSA keystores.
+ * wrapcrypt smoke test: AES (CBC/PCBC/CFB/OFB/CTR), DES (CBC), RSA and ECDSA keystores.
  * Prints PASS/FAIL per check and returns the number of failures.
  */
 #define _CRT_SECURE_NO_WARNINGS
@@ -104,10 +104,14 @@ static const size_t SIZES[] = { 0, 1, 7, 8, 9, 15, 16, 17, 1000, 4096, 100000 };
 typedef int (*file_fn)(const AES_KEY*, const char*, const char*);
 
 static int aes_make_keys(int nbytes, AES_KEY* enc, AES_KEY* dec) {
-	/* set_aes_key wipes and frees the buffer it gets (current API) */
-	unsigned char* k = (unsigned char*)malloc((size_t)nbytes);
-	if (!k || RAND_bytes(k, nbytes) != 1) { free(k); return -1; }
-	return set_aes_key(&k, nbytes, enc, dec);
+	/* the caller owns the raw key: on the stack, wiped after the key schedules are built */
+	unsigned char k[AES_256_BYTES];
+	int rc = -1;
+	if (RAND_bytes(k, nbytes) == 1) {
+		rc = set_aes_key(k, (size_t)nbytes, enc, dec);
+	}
+	wcr_secure_wipe(k, sizeof(k));
+	return rc;
 }
 
 /* stream = 1 for CFB/OFB/CTR: decryption uses the encrypt key schedule, no padding,
@@ -157,7 +161,7 @@ static void test_aes_mode(const char* name, file_fn enc_fn, file_fn dec_fn, int 
 
 static void test_aes(void) {
 	AES_KEY enc;
-	unsigned char* k;
+	unsigned char k[20];
 
 	printf("\n== AES ==\n");
 	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_128_BYTES, 0);
@@ -168,12 +172,14 @@ static void test_aes(void) {
 	test_aes_mode("CFB", aes_cfb_encrypt_file, aes_cfb_decrypt_file, AES_256_BYTES, 1);
 	test_aes_mode("OFB", aes_ofb_encrypt_file, aes_ofb_decrypt_file, AES_128_BYTES, 1);
 	test_aes_mode("OFB", aes_ofb_encrypt_file, aes_ofb_decrypt_file, AES_256_BYTES, 1);
+	test_aes_mode("CTR", aes_ctr_encrypt_file, aes_ctr_decrypt_file, AES_128_BYTES, 1);
+	test_aes_mode("CTR", aes_ctr_encrypt_file, aes_ctr_decrypt_file, AES_256_BYTES, 1);
 
-	/* invalid key length must fail (buffer really is 20 bytes, so the wipe stays in bounds) */
-	k = (unsigned char*)malloc(20);
-	if (k) RAND_bytes(k, 20);
-	check(k && set_aes_key(&k, 20, &enc, NULL) != 0, "AES: rejects a 20-byte key");
-	free(k); /* NULL if set_aes_key already freed it */
+	/* invalid key length must fail */
+	RAND_bytes(k, sizeof(k));
+	check(set_aes_key(k, sizeof(k), &enc, NULL) != 0, "AES: rejects a 20-byte key");
+	check(set_aes_key(NULL, AES_128_BYTES, &enc, NULL) != 0, "AES: rejects a NULL key");
+	wcr_secure_wipe(k, sizeof(k));
 }
 
 /* ---------- DES ---------- */
