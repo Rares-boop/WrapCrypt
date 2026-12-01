@@ -3,7 +3,11 @@
 #include <openssl/evp.h>
 
 #define MK_SALT_LEN      16
-#define MK_ITERATIONS    600000
+#define MK_ITERATIONS    600000	/* used when saving */
+/* Accepted range when loading. The lower bound rejects files with a weak KDF,
+   the upper bound stops a modified file from forcing billions of iterations. */
+#define MK_MIN_ITERATIONS  100000
+#define MK_MAX_ITERATIONS  10000000
 #define MK_MAGIC         "WCRK"
 #define MK_MAGIC_LEN 4
 #define MK_VERSION       1
@@ -1077,7 +1081,6 @@ cleanup:
 	return rc;
 }
 
-/* magic ("WCRK") | versiune | iteratii | salt (16) | lungime cheie | cheia impachetata (len + 8) */
 int aes_save_master_key(const char* dir, const char* name, const char* password,
 	const unsigned char* master_key, size_t key_len) { 
 	int rc = -1;
@@ -1143,7 +1146,10 @@ int aes_save_master_key(const char* dir, const char* name, const char* password,
 
 	fmaster = fopen(key_path, "wbx");
 	if (!fmaster) {
-		fprintf(stderr, "File output could not be opened\n");
+		if (errno == EEXIST)
+			fprintf(stderr, "Master key file already exists\n");
+		else
+			perror("Master key file could not be created");
 		goto cleanup;
 	}
 
@@ -1204,6 +1210,142 @@ cleanup:
 	if (key_path) {
 		free(key_path);
 		key_path = NULL;
+	}
+
+	return rc;
+}
+
+int aes_load_master_key(const char* dir, const char* name, const char* password,
+	unsigned char* master_key_out, size_t key_len) {
+	int rc = -1;
+	char* key_path = NULL;
+	FILE* fmaster = NULL;
+	unsigned char buffer[AES_256_BYTES + MK_WRAP_OVERHEAD];
+	unsigned char salt[MK_SALT_LEN];
+	unsigned int iterations;
+	unsigned char kek[AES_256_BYTES];
+	AES_KEY kek_key;
+
+	if (!dir || !name || !wcr_valid_name(name) || !password ||
+		!master_key_out || ((key_len != AES_128_BYTES &&
+			key_len != AES_192_BYTES && key_len != AES_256_BYTES))) {
+		fprintf(stderr, "Invalid arguments for loading AES master key\n");
+		return -1;
+	}
+
+	key_path = wcr_join_path(dir, name);
+	if (!key_path) {
+		fprintf(stderr, "Path could not be set\n");
+		goto cleanup;
+	}
+
+	fmaster = fopen(key_path, "rb");
+	if (!fmaster) {
+		fprintf(stderr, "Master key file could not be opened\n");
+		goto cleanup;
+	}
+
+	/* Parse the file content */
+	if (fread(buffer, sizeof(unsigned char), MK_MAGIC_LEN, fmaster) != MK_MAGIC_LEN) {
+		fprintf(stderr, "Could not read the magic number\n");
+		goto cleanup;
+	}
+
+	if (memcmp(MK_MAGIC, buffer, MK_MAGIC_LEN) != 0) {
+		fprintf(stderr, "Magic number fail\n");
+		goto cleanup;
+	}
+
+	if (fread(buffer, sizeof(unsigned char), 1, fmaster) != 1) {
+		fprintf(stderr, "Could not read the version\n");
+		goto cleanup;
+	}
+
+	if (buffer[0] != MK_VERSION) {
+		fprintf(stderr, "Unsupported master key file version %u\n", (unsigned)buffer[0]);
+		goto cleanup;
+	}
+
+	if (fread(buffer, sizeof(unsigned char), 4, fmaster) != 4) {
+		fprintf(stderr, "Could not read the iterations\n");
+		goto cleanup;
+	}
+
+	iterations = ((unsigned int)buffer[0] << 24) | ((unsigned int)buffer[1] << 16) |
+	((unsigned int)buffer[2] << 8) | (unsigned int)buffer[3];
+
+	if (iterations < MK_MIN_ITERATIONS || iterations > MK_MAX_ITERATIONS) {
+		fprintf(stderr, "Invalid iteration count in master key file\n");
+		goto cleanup;
+	}
+
+	if (fread(salt, sizeof(unsigned char), MK_SALT_LEN, fmaster) != MK_SALT_LEN) {
+		fprintf(stderr, "Could not read the salt\n");
+		goto cleanup;
+	}
+
+	if (fread(buffer, sizeof(unsigned char), 1, fmaster) != 1) {
+		fprintf(stderr, "Could not read key length\n");
+		goto cleanup;
+	}
+
+	if (buffer[0] != (unsigned char)key_len) {
+		fprintf(stderr, "Key length does not match\n");
+		goto cleanup;
+	}
+
+	if (fread(buffer, sizeof(unsigned char), key_len + MK_WRAP_OVERHEAD, fmaster) !=
+		key_len + MK_WRAP_OVERHEAD) {
+		fprintf(stderr, "Could not read wrapped key\n");
+		goto cleanup;
+	}
+
+	if (fgetc(fmaster) != EOF) {
+		fprintf(stderr, "Master key file has trailing data\n");
+		goto cleanup;
+	}
+
+	if (ferror(fmaster)) {
+		fprintf(stderr, "Read error on master key file\n");
+		goto cleanup;
+	}
+
+	if (PKCS5_PBKDF2_HMAC(password, (int) strlen(password), salt, MK_SALT_LEN,
+		(int) iterations, EVP_sha256(), AES_256_BYTES, kek) != 1) {
+		fprintf(stderr, "KEK key could not be generated\n");
+		goto cleanup;
+	}
+
+	if (AES_set_decrypt_key(kek, AES_256_BYTES * 8, &kek_key) != 0) {
+		fprintf(stderr, "Error setting AES key\n");
+		ERR_print_errors_fp(stderr);
+		goto cleanup;
+	}
+
+	if (AES_unwrap_key(&kek_key, NULL, master_key_out, buffer,
+		(unsigned int)key_len + MK_WRAP_OVERHEAD) != (int)key_len) {
+		fprintf(stderr, "Wrong password or corrupted master key file\n");
+		goto cleanup;
+	}
+
+	rc = 0;
+
+cleanup:
+	if (fmaster) {
+		fclose(fmaster);
+		fmaster = NULL;
+	}
+
+	if (key_path) {
+		free(key_path);
+		key_path = NULL;
+	}
+
+	wcr_secure_wipe(kek, AES_256_BYTES);
+	wcr_secure_wipe(&kek_key, sizeof(AES_KEY));
+
+	if (rc != 0) {
+		wcr_secure_wipe(master_key_out, key_len);
 	}
 
 	return rc;

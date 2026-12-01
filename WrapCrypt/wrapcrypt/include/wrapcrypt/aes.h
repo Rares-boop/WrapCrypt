@@ -55,8 +55,22 @@ extern "C" {
 	 */
 	int aes_save_master_key(const char* dir, const char* name, const char* password,
 		const unsigned char* master_key, size_t key_len);
-	int aes_load_master_key(const char* dir, const char* name, const char* password,
-		unsigned char* key_out, size_t key_len, wcr_key_status* out_status);
+
+	/**
+	 * Loads an AES master key saved with aes_save_master_key (see it for the
+	 * file format). The key is unwrapped with a KEK derived from password.
+	 *
+	 * @param dir             folder containing the key file
+	 * @param name            file name: [A-Za-z0-9._-], max 64, not starting with '.'
+	 * @param password        password used when the key was saved
+	 * @param master_key_out  receives the key; caller owns the buffer and wipes it
+	 * @param key_len         expected key length: 16, 24 or 32; must match the file
+	 * @return 0 on success, -1 on error (wrong password, corrupted or missing file,
+	 *         invalid arguments). On error master_key_out is zeroed and must not be
+	 *         used. The key file is never modified.
+	 */
+	WCR_MUST_CHECK int aes_load_master_key(const char* dir, const char* name, const char* password,
+		unsigned char* master_key_out, size_t key_len);
 
 #ifdef __cplusplus
 }

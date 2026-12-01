@@ -3,6 +3,15 @@
 
 #include <stddef.h>
 
+#if defined(_MSC_VER)
+#include <sal.h>
+#define WCR_MUST_CHECK _Check_return_
+#elif defined(__GNUC__) || defined(__clang__)
+#define WCR_MUST_CHECK __attribute__((warn_unused_result))
+#else
+#define WCR_MUST_CHECK
+#endif
+
 #ifdef  __cplusplus
 extern "C" {
 #endif

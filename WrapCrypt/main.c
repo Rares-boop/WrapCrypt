@@ -1,5 +1,5 @@
 /*
- * wrapcrypt smoke test: AES (CBC/PCBC/CFB/OFB/CTR), DES (CBC), RSA and ECDSA keystores.
+ * wrapcrypt smoke test: AES (CBC/PCBC/CFB/OFB/CTR, master key), DES (CBC), RSA and ECDSA keystores.
  * Prints PASS/FAIL per check and returns the number of failures.
  */
 #define _CRT_SECURE_NO_WARNINGS
@@ -37,6 +37,7 @@
 #define BAD   "wc_test_bad.bin"
 #define RSA_DIR "wc_test_rsa"
 #define EC_DIR  "wc_test_ec"
+#define MK_DIR  "wc_test_mk"
 
 static int g_fail = 0;
 
@@ -180,6 +181,82 @@ static void test_aes(void) {
 	check(set_aes_key(k, sizeof(k), &enc, NULL) != 0, "AES: rejects a 20-byte key");
 	check(set_aes_key(NULL, AES_128_BYTES, &enc, NULL) != 0, "AES: rejects a NULL key");
 	wcr_secure_wipe(k, sizeof(k));
+}
+
+/* ---------- AES master key ---------- */
+
+/* Flips one bit in the last byte of a file (inside the wrapped key). */
+static int flip_last_byte(const char* path) {
+	FILE* f = fopen(path, "r+b");
+	int c;
+	if (!f) return -1;
+	if (fseek(f, -1, SEEK_END) != 0 || (c = fgetc(f)) == EOF || fseek(f, -1, SEEK_END) != 0) { fclose(f); return -1; }
+	fputc(c ^ 0x01, f);
+	return fclose(f) == 0 ? 0 : -1;
+}
+
+static int file_exists(const char* path) {
+	FILE* f = fopen(path, "rb");
+	if (!f) return 0;
+	fclose(f);
+	return 1;
+}
+
+static int all_zero(const unsigned char* b, size_t n) {
+	size_t i;
+	for (i = 0; i < n; i++) if (b[i]) return 0;
+	return 1;
+}
+
+static void test_master_key(void) {
+	unsigned char mk[AES_256_BYTES], out[AES_256_BYTES];
+	char path[512];
+	int rc;
+
+	printf("\n== AES master key ==\n");
+	MKDIR(MK_DIR);
+	snprintf(path, sizeof(path), "%s/%s", MK_DIR, "master.key"); remove(path);
+	snprintf(path, sizeof(path), "%s/%s", MK_DIR, "master16.key"); remove(path);
+	snprintf(path, sizeof(path), "%s/%s", MK_DIR, "master.key");
+
+	RAND_bytes(mk, sizeof(mk));
+
+	check(aes_save_master_key(MK_DIR, "master.key", "parola-de-test", mk, AES_256_BYTES) == 0,
+		"MK: save 256-bit key");
+
+	rc = aes_load_master_key(MK_DIR, "master.key", "parola-de-test", out, AES_256_BYTES);
+	check(rc == 0 && memcmp(mk, out, AES_256_BYTES) == 0, "MK: load with the right password returns the same key");
+
+	memset(out, 0xAA, sizeof(out));
+	rc = aes_load_master_key(MK_DIR, "master.key", "parola-gresita", out, AES_256_BYTES);
+	check(rc != 0, "MK: wrong password rejected");
+	check(all_zero(out, sizeof(out)), "MK: output buffer zeroed on failure");
+	check(file_exists(path), "MK: key file still exists after a wrong password");
+
+	check(aes_save_master_key(MK_DIR, "master.key", "alta-parola", mk, AES_256_BYTES) != 0,
+		"MK: refuses to overwrite an existing key");
+	rc = aes_load_master_key(MK_DIR, "master.key", "parola-de-test", out, AES_256_BYTES);
+	check(rc == 0 && memcmp(mk, out, AES_256_BYTES) == 0, "MK: existing key unchanged after refused save");
+
+	check(aes_load_master_key(MK_DIR, "master.key", "parola-de-test", out, AES_128_BYTES) != 0,
+		"MK: rejects a key length that does not match the file");
+
+	check(aes_save_master_key(MK_DIR, "master16.key", "p", mk, AES_128_BYTES) == 0 &&
+		aes_load_master_key(MK_DIR, "master16.key", "p", out, AES_128_BYTES) == 0 &&
+		memcmp(mk, out, AES_128_BYTES) == 0, "MK: save + load 128-bit key");
+
+	check(aes_save_master_key(MK_DIR, "../evil", "p", mk, AES_128_BYTES) != 0 &&
+		aes_load_master_key(MK_DIR, "../master.key", "p", out, AES_128_BYTES) != 0,
+		"MK: rejects names with path separators");
+
+	check(flip_last_byte(path) == 0 &&
+		aes_load_master_key(MK_DIR, "master.key", "parola-de-test", out, AES_256_BYTES) != 0,
+		"MK: rejects a modified key file");
+
+	wcr_secure_wipe(mk, sizeof(mk));
+	wcr_secure_wipe(out, sizeof(out));
+	remove(path);
+	snprintf(path, sizeof(path), "%s/%s", MK_DIR, "master16.key"); remove(path);
 }
 
 /* ---------- DES ---------- */
@@ -327,6 +404,7 @@ int main(void) {
 	ERR_load_crypto_strings();
 
 	test_aes();
+	test_master_key();
 	test_des();
 	test_rsa();
 	test_ecdsa();
