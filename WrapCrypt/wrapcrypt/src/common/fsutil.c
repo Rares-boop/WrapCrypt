@@ -1,28 +1,51 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include <internal/fsutil.h>
 
-#include <Windows.h>
-#include <direct.h>
-#include <io.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
+
+#ifdef _WIN32
+#include <io.h>
+#include <Windows.h>
+#include <direct.h>
+#else
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#endif
 
 int wcr_init_folder(const char* path) {
+	int created;
+
 	if (path == NULL) {
 		return -1;
 	}
 
-	if (_mkdir(path) != 0) {
-		if (errno != EEXIST) {
-			perror("_mkdir");
-			return -1;
-		}
+#ifdef _WIN32
+	created = (_mkdir(path) == 0);
+#else
+	/* 0700: only the owner can list, read or enter the folder */
+	created = (mkdir(path, 0700) == 0);
+#endif
+
+	if (!created && errno != EEXIST) {
+		perror("mkdir");
+		return -1;
 	}
 
-	DWORD attrs = GetFileAttributesA(path);
-	if (attrs != INVALID_FILE_ATTRIBUTES)
-		SetFileAttributesA(path, attrs | FILE_ATTRIBUTE_HIDDEN);
+#ifdef _WIN32
+	/* hide only a folder we created; never touch an existing folder of the caller */
+	if (created) {
+		DWORD attrs = GetFileAttributesA(path);
+		if (attrs != INVALID_FILE_ATTRIBUTES)
+			SetFileAttributesA(path, attrs | FILE_ATTRIBUTE_HIDDEN);
+	}
+#endif
 
 	return 0;
 }
@@ -43,22 +66,60 @@ char* wcr_join_path(const char* base, const char* suffix) {
 	return p;
 }
 
+int wcr_flush_to_disk(FILE* fp) {
+	if (!fp) return -1;
+
+	if (fflush(fp) != 0) {
+		perror("fflush");
+		return -1;
+	}
+
+#ifdef _WIN32
+	if (_commit(_fileno(fp)) != 0) {
+		perror("_commit");
+		return -1;
+	}
+#elif defined(__APPLE__)
+	/* fsync on macOS does not flush the drive cache; F_FULLFSYNC does.
+	   Some file systems don't support it, so fall back to fsync. */
+	if (fcntl(fileno(fp), F_FULLFSYNC) != 0 && fsync(fileno(fp)) != 0) {
+		perror("fsync");
+		return -1;
+	}
+#else
+	if (fsync(fileno(fp)) != 0) {
+		perror("fsync");
+		return -1;
+	}
+#endif
+
+	return 0;
+}
+
 int wcr_commit_file(FILE** fp, const char* tmp_path, const char* final_path) {
 	int rc = 0;
 
 	if (!fp || !*fp || !tmp_path || !final_path) return -1;
 
-	if (fflush(*fp) != 0) { perror("fflush");  rc = -1; }
-	if (!rc && _commit(_fileno(*fp))) { perror("_commit"); rc = -1; }
-	if (fclose(*fp) != 0) { perror("fclose");  rc = -1; }
+	if (wcr_flush_to_disk(*fp) != 0) rc = -1;
+	if (fclose(*fp) != 0) { perror("fclose"); rc = -1; }
 	*fp = NULL;
 	if (rc) return -1;
 
+#ifdef _WIN32
 	if (!MoveFileExA(tmp_path, final_path,
 		MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
 		fprintf(stderr, "MoveFileExA failed: %lu\n", GetLastError());
 		return -1;
 	}
+#else
+	/* rename() atomically replaces final_path on POSIX */
+	if (rename(tmp_path, final_path) != 0) {
+		perror("rename");
+		return -1;
+	}
+	/* TODO: fsync the parent directory so the rename itself survives a crash */
+#endif
 	return 0;
 }
 
@@ -74,5 +135,25 @@ void wcr_remove_stale_tmp(const char* dir, const char* pub_tmp_name,
 
 	free(pub_tmp);
 	free(priv_tmp);
+}
+
+int wcr_valid_name(const char* name) {
+	size_t len, i;
+
+	if (!name) return 0;
+
+	len = strlen(name);
+	if (len == 0 || len > WCR_NAME_MAX) return 0;
+
+	/* no hidden files, no "." or ".." */
+	if (name[0] == '.') return 0;
+
+	/* only letters, digits, '-', '_', '.' */
+	for (i = 0; i < len; i++) {
+		unsigned char c = (unsigned char)name[i];
+		if (!isalnum(c) && c != '-' && c != '_' && c != '.') return 0;
+	}
+
+	return 1;
 }
 

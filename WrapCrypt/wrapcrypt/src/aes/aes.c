@@ -5,6 +5,7 @@
 #define MK_SALT_LEN      16
 #define MK_ITERATIONS    600000
 #define MK_MAGIC         "WCRK"
+#define MK_MAGIC_LEN 4
 #define MK_VERSION       1
 #define MK_WRAP_OVERHEAD 8       /* AES key wrap adds 8 bytes */
 
@@ -1076,18 +1077,32 @@ cleanup:
 	return rc;
 }
 
+/* magic ("WCRK") | versiune | iteratii | salt (16) | lungime cheie | cheia impachetata (len + 8) */
 int aes_save_master_key(const char* dir, const char* name, const char* password,
 	const unsigned char* master_key, size_t key_len) { 
 	int rc = -1;
 	char* key_path = NULL;
-	unsigned char* kek = NULL;
-	unsigned char* salt = NULL;
-	AES_KEY* kek_key = NULL;
-	unsigned char* wrapped_key = NULL;
+	/* kek key has 256 bits in size to cover all posible AES key scenarios */
+	unsigned char kek[AES_256_BYTES];
+	unsigned char salt[MK_SALT_LEN];
+	AES_KEY kek_key;
+	unsigned char wrapped_key[AES_256_BYTES + MK_WRAP_OVERHEAD];
+	FILE* fmaster = NULL;
+	unsigned char version = MK_VERSION;
+	unsigned char klen = (unsigned char)key_len;
+	unsigned char iter_be[4];
 
+	iter_be[0] = (MK_ITERATIONS >> 24) & 0xFF;
+	iter_be[1] = (MK_ITERATIONS >> 16) & 0xFF;
+	iter_be[2] = (MK_ITERATIONS >> 8) & 0XFF;
+	iter_be[3] = MK_ITERATIONS & 0xFF;
+
+		 
 	if (!dir || !name || !password || !master_key || (key_len != AES_128_BYTES &&
-		key_len != AES_192_BYTES && key_len != AES_256_BYTES)) {
+		key_len != AES_192_BYTES && key_len != AES_256_BYTES) ||
+		!wcr_valid_name(name)) {
 		fprintf(stderr, "Invalid arguments for saving AES master key\n");
+		goto cleanup;
 	}
 
 	if (wcr_init_folder(dir) != 0) {
@@ -1101,73 +1116,94 @@ int aes_save_master_key(const char* dir, const char* name, const char* password,
 		goto cleanup;
 	}
 
-	kek = (unsigned char*)malloc(sizeof(unsigned char) * key_len);
-	if (!kek) {
-		fprintf(stderr, "Master key could not be allocated\n");
-		goto cleanup;
-	}
-
-	salt = (unsigned char*)malloc(sizeof(unsigned char) * MK_SALT_LEN);
-	if (!salt) {
-		fprintf(stderr, "Salt could not be allocated\n");
+	if (RAND_bytes(salt, MK_SALT_LEN) != 1) {
+		fprintf(stderr, "Salt could not be generated\n");
 		goto cleanup;
 	}
 
 	if (PKCS5_PBKDF2_HMAC(password, (int)strlen(password), salt, MK_SALT_LEN,
-		MK_ITERATIONS, EVP_sha256(), (int)key_len, kek) != 1) {
+		MK_ITERATIONS, EVP_sha256(), AES_256_BYTES, kek) != 1) {
 		fprintf(stderr, "Error generating kek key\n");
 		ERR_print_errors_fp(stderr);
 		goto cleanup;
 	}
 
-	if (AES_set_encrypt_key(kek, (int) key_len * 8, kek_key) != 0) {
+	if (AES_set_encrypt_key(kek, AES_256_BYTES * 8, &kek_key) != 0) {
 		fprintf(stderr, "Error setting AES key\n");
 		ERR_print_errors_fp(stderr);
 		goto cleanup;
 	}
 
-	wrapped_key = (unsigned char*)malloc(sizeof(unsigned char) 
-		* ((int)key_len + MK_WRAP_OVERHEAD));
-	if (!wrapped_key) {
-		fprintf(stderr, "Error genrating wrapped key\n");
+	if (AES_wrap_key(&kek_key, NULL, wrapped_key, master_key, (unsigned int)key_len) 
+		!= (int)(key_len + MK_WRAP_OVERHEAD)) {
+		fprintf(stderr, "Error wrapping the master key\n");
 		ERR_print_errors_fp(stderr);
 		goto cleanup;
 	}
 
-	if (AES_wrap_key(kek_key, NULL, wrapped_key, master_key, (int)key_len) != 1) {
-		fprintf(stderr, "Error wrapping the master key\n");
-		ERR_print_errors_fp(stderr);
+	fmaster = fopen(key_path, "wbx");
+	if (!fmaster) {
+		fprintf(stderr, "File output could not be opened\n");
+		goto cleanup;
+	}
+
+	if (fwrite(MK_MAGIC, sizeof(unsigned char), MK_MAGIC_LEN, fmaster) 
+		!= MK_MAGIC_LEN) {
+		fprintf(stderr, "Could not write master key header\n");
+		goto cleanup;
+	}
+
+	if (fwrite(&version, sizeof(unsigned char), 1, fmaster) != 1) {
+		fprintf(stderr, "Could not write version number\n");
+		goto cleanup;
+	}
+
+	if (fwrite(iter_be, sizeof(unsigned char), sizeof(iter_be), fmaster) 
+		!= sizeof(iter_be)) {
+		fprintf(stderr, "Could not write iterations number\n");
+		goto cleanup;
+	}
+
+	if (fwrite(salt, sizeof(unsigned char), MK_SALT_LEN, fmaster) != MK_SALT_LEN) {
+		fprintf(stderr, "Could not write salt\n");
+		goto cleanup;
+	}
+
+	if (fwrite(&klen, sizeof(unsigned char), 1, fmaster) != 1) {
+		fprintf(stderr, "Could not write key length\n");
+		goto cleanup;
+	}
+
+	if (fwrite(wrapped_key, sizeof(unsigned char), (key_len + MK_WRAP_OVERHEAD), fmaster)
+		!= (key_len + MK_WRAP_OVERHEAD)) {
+		fprintf(stderr, "Could not write wrapped key\n");
+		goto cleanup;
+	}
+
+	if (wcr_flush_to_disk(fmaster) != 0) {
+		fprintf(stderr, "Could not flush master key to disk\n");
 		goto cleanup;
 	}
 
 	rc = 0;
 
 cleanup:
+
+	wcr_secure_wipe(kek, sizeof(kek));
+	wcr_secure_wipe(&kek_key, sizeof(AES_KEY));
+
+	if (fmaster) {
+		if (fclose(fmaster) != 0) {
+			perror("fclose fmaster");
+			rc = -1;
+		}
+		fmaster = NULL;
+		if (rc != 0) remove(key_path);
+	}
+
 	if (key_path) {
 		free(key_path);
 		key_path = NULL;
-	}
-
-	if (kek) {
-		wcr_secure_wipe(kek, key_len);
-		free(kek);
-		kek = NULL;
-	}
-
-	if (salt) {
-		free(salt);
-		salt = NULL;
-	}
-
-	if (kek_key) {
-		wcr_secure_wipe(kek_key, sizeof(AES_KEY));
-		free(kek_key);
-		kek_key = NULL;
-	}
-	if (wrapped_key) {
-		wcr_secure_wipe(wrapped_key, ((int)key_len) + MK_WRAP_OVERHEAD);
-		free(wrapped_key);
-		wrapped_key = NULL;
 	}
 
 	return rc;

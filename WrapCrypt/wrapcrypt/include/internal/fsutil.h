@@ -5,6 +5,8 @@
 
 #include <stdio.h>
 
+#define WCR_NAME_MAX 64
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -23,6 +25,11 @@ extern "C" {
 	void wcr_remove_stale_tmp(const char* dir, const char* pub_tmp_name,
 		const char* priv_tmp_name);
 
+	/* Flushes the stdio buffer and forces the OS to write the file to disk. 0 on success. */
+	int wcr_flush_to_disk(FILE* fp);
+
+	/* 1 if name is safe to use as a single file name inside a folder, 0 otherwise. */
+	int wcr_valid_name(const char* name);
 
 #ifdef __cplusplus
 }

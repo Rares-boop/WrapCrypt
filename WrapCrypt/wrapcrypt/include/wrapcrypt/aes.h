@@ -37,6 +37,22 @@ extern "C" {
 	int aes_ctr_encrypt_file(const AES_KEY* enc, const char* input, const char* output);
 	int aes_ctr_decrypt_file(const AES_KEY* enc, const char* input, const char* output);
 
+	/**
+	 * Saves an AES master key to dir/name, wrapped with a password-derived key
+	 * (PBKDF2-HMAC-SHA256 -> AES-256 Key Wrap, RFC 3394). Refuses to overwrite
+	 * an existing file.
+	 *
+	 * File format (big-endian):
+	 *   magic "WCRK" (4) | version (1) | iterations (4) | salt (16) |
+	 *   key_len (1) | wrapped key (key_len + 8)
+	 *
+	 * @param dir         folder for the key file (created if missing)
+	 * @param name        file name: [A-Za-z0-9._-], max 64, not starting with '.'
+	 * @param password    protects the key, never stored
+	 * @param master_key  raw key; caller keeps ownership and wipes it
+	 * @param key_len     16, 24 or 32
+	 * @return 0 on success, -1 on error (no file is left behind)
+	 */
 	int aes_save_master_key(const char* dir, const char* name, const char* password,
 		const unsigned char* master_key, size_t key_len);
 	int aes_load_master_key(const char* dir, const char* name, const char* password,
