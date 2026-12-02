@@ -36,6 +36,9 @@
     <ClCompile Include="main.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="wrapcrypt\src\hash\hash.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h">
@@ -54,6 +57,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="wrapcrypt\include\internal\fsutil.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="wrapcrypt\include\wrapcrypt\hash.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
