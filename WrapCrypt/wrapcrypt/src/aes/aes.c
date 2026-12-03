@@ -1,6 +1,7 @@
 #include <wrapcrypt/aes.h>
 #include <internal/fsutil.h>
 #include <openssl/evp.h>
+#include <wrapcrypt/kdf.h>
 
 #define MK_SALT_LEN      16
 #define MK_ITERATIONS    600000	/* used when saving */
@@ -1124,10 +1125,9 @@ int aes_save_master_key(const char* dir, const char* name, const char* password,
 		goto cleanup;
 	}
 
-	if (PKCS5_PBKDF2_HMAC(password, (int)strlen(password), salt, MK_SALT_LEN,
-		MK_ITERATIONS, EVP_sha256(), AES_256_BYTES, kek) != 1) {
+	if (wcr_pbkdf2(WCR_HASH_SHA256, password, strlen(password), salt,
+		MK_SALT_LEN, MK_ITERATIONS, kek, AES_256_BYTES) != 0) {
 		fprintf(stderr, "Error generating kek key\n");
-		ERR_print_errors_fp(stderr);
 		goto cleanup;
 	}
 
@@ -1310,8 +1310,8 @@ int aes_load_master_key(const char* dir, const char* name, const char* password,
 		goto cleanup;
 	}
 
-	if (PKCS5_PBKDF2_HMAC(password, (int) strlen(password), salt, MK_SALT_LEN,
-		(int) iterations, EVP_sha256(), AES_256_BYTES, kek) != 1) {
+	if (wcr_pbkdf2(WCR_HASH_SHA256, password, strlen(password), salt,
+		MK_SALT_LEN, iterations, kek, AES_256_BYTES) != 0) {
 		fprintf(stderr, "KEK key could not be generated\n");
 		goto cleanup;
 	}

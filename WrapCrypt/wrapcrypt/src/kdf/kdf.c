@@ -103,3 +103,41 @@ cleanup:
 
     return rc;
 }
+
+int wcr_pbkdf2(wcr_hash_alg alg, const char* password, size_t password_len,
+    const unsigned char* salt, size_t salt_len, unsigned iterations,
+    unsigned char* out, size_t out_len) {
+    int rc = -1;
+    const EVP_MD* md = NULL;
+
+    if (!password || password_len == 0 ||
+        !salt || salt_len < WCR_PBKDF2_MIN_SALT || !out ||
+        out_len == 0) {
+        fprintf(stderr, "Invalid arguments for PBKDF2\n");
+        goto cleanup;
+    }
+
+    if (password_len > INT_MAX || salt_len > INT_MAX || out_len > INT_MAX ||
+        iterations < WCR_PBKDF2_MIN_ITERATIONS || iterations > INT_MAX) {
+        fprintf(stderr, "Invalid arguments for PBKDF2\n");
+        goto cleanup;
+    }
+
+    md = wcr_md_for(alg);
+    if (!md) {
+        fprintf(stderr, "MD for PBKDF2 not set\n");
+        goto cleanup;
+    }
+
+    if (PKCS5_PBKDF2_HMAC(password, (int) password_len, salt, (int) salt_len,
+        (int) iterations, md, (int) out_len, out) != 1) {
+        fprintf(stderr, "Error generating PBKDF2 key\n");
+        wcr_secure_wipe(out, out_len);
+        goto cleanup;
+    }
+
+    rc = 0;
+
+cleanup:
+    return rc;
+}

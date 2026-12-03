@@ -141,7 +141,15 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="main.c" />
+    <ClCompile Include="test\main.c" />
+    <ClCompile Include="test\test_aes.c" />
+    <ClCompile Include="test\test_des.c" />
+    <ClCompile Include="test\test_ecdsa.c" />
+    <ClCompile Include="test\test_hash.c" />
+    <ClCompile Include="test\test_kdf.c" />
+    <ClCompile Include="test\test_master_key.c" />
+    <ClCompile Include="test\test_rsa.c" />
+    <ClCompile Include="test\test_util.c" />
     <ClCompile Include="wrapcrypt\src\aes\aes.c" />
     <ClCompile Include="wrapcrypt\src\common\common.c" />
     <ClCompile Include="wrapcrypt\src\common\fsutil.c" />
@@ -152,6 +160,7 @@
     <ClCompile Include="wrapcrypt\src\rsa\rsa.c" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="test\test_util.h" />
     <ClInclude Include="wrapcrypt\include\internal\hashutil.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\aes.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\common.h" />
