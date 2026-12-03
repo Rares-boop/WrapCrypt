@@ -1,11 +1,12 @@
 #include <wrapcrypt/hash.h>
+#include <internal/hashutil.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <limits.h>
 
 #define CHUNK_SIZE (64 * 1024) /* 64kb buffer for file read */
 
-static const EVP_MD* md_for(wcr_hash_alg alg) {
+const EVP_MD* wcr_md_for(wcr_hash_alg alg) {
 	switch (alg) {
 	case WCR_HASH_MD5: return EVP_md5();
 	case WCR_HASH_SHA1: return EVP_sha1();
@@ -17,7 +18,7 @@ static const EVP_MD* md_for(wcr_hash_alg alg) {
 }
 
 size_t hash_size(wcr_hash_alg alg) {
-	const EVP_MD* md = md_for(alg);
+	const EVP_MD* md = wcr_md_for(alg);
 	if (md == NULL) {
 		return 0;
 	}
@@ -36,7 +37,7 @@ int hash_buffer(wcr_hash_alg alg, const unsigned char* data, size_t len,
 		goto cleanup;
 	}
 
-	md = md_for(alg);
+	md = wcr_md_for(alg);
 	if (!md) {
 		fprintf(stderr, "MD for buffer hash could not be initialized\n");
 		goto cleanup;
@@ -83,7 +84,7 @@ int hash_file(wcr_hash_alg alg, const char* path, unsigned char* out) {
 		goto cleanup;
 	}
 
-	md = md_for(alg);
+	md = wcr_md_for(alg);
 	if (!md) {
 		fprintf(stderr, "MD for file could not be initialized\n");
 		goto cleanup;
@@ -155,7 +156,7 @@ int hmac(wcr_hash_alg alg, const unsigned char* key, size_t key_len,
 		goto cleanup;
 	}
 
-	md = md_for(alg);
+	md = wcr_md_for(alg);
 	if (!md) {
 		fprintf(stderr, "MD for mac could not be initialized\n");
 		goto cleanup;
@@ -203,7 +204,7 @@ int hmac_file(wcr_hash_alg alg, const unsigned char* key, size_t key_len,
 		goto cleanup;
 	}
 
-	md = md_for(alg);
+	md = wcr_md_for(alg);
 	if (!md) {
 		fprintf(stderr, "MD for file could not be initialized\n");
 		goto cleanup;

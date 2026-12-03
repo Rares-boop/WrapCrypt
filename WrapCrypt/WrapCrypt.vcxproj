@@ -147,15 +147,18 @@
     <ClCompile Include="wrapcrypt\src\common\fsutil.c" />
     <ClCompile Include="wrapcrypt\src\ecdsa\ecdsa.c" />
     <ClCompile Include="wrapcrypt\src\hash\hash.c" />
+    <ClCompile Include="wrapcrypt\src\kdf\kdf.c" />
     <ClCompile Include="wrapcrypt\src\legacy\des.c" />
     <ClCompile Include="wrapcrypt\src\rsa\rsa.c" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="wrapcrypt\include\internal\hashutil.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\aes.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\common.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\ecdsa.h" />
     <ClInclude Include="wrapcrypt\include\internal\fsutil.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\hash.h" />
+    <ClInclude Include="wrapcrypt\include\wrapcrypt\kdf.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\des.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h" />
   </ItemGroup>
