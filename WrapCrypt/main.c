@@ -362,6 +362,41 @@ static void test_hash(void) {
 	check(hmac((wcr_hash_alg)99, key1, sizeof(key1), (const unsigned char*)"x", 1, out) != 0,
 		"hmac: rejects an invalid algorithm");
 
+	/* hmac_file: RFC 4231 TC2 from a file, empty file, multi-chunk file vs hmac on the buffer */
+	f = fopen(PLAIN, "wb");
+	if (f) { fwrite("what do ya want for nothing?", 1, 28, f); fclose(f); }
+	check(f && hmac_file(WCR_HASH_SHA256, (const unsigned char*)"Jefe", 4, PLAIN, out) == 0 &&
+		eq_hex(out, 32, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"),
+		"hmac_file: RFC 4231 test case 2 from a file (SHA-256)");
+
+	f = fopen(PLAIN, "wb");
+	if (f) fclose(f);
+	check(f && hmac_file(WCR_HASH_SHA256, key1, sizeof(key1), PLAIN, out) == 0 &&
+		hmac(WCR_HASH_SHA256, key1, sizeof(key1), NULL, 0, out2) == 0 &&
+		memcmp(out, out2, 32) == 0, "hmac_file: empty file matches hmac of the empty message");
+
+	big = (unsigned char*)malloc(big_len);
+	if (big && RAND_bytes(big, (int)big_len) == 1 && (f = fopen(PLAIN, "wb")) != NULL) {
+		fwrite(big, 1, big_len, f);
+		fclose(f);
+		check(hmac_file(WCR_HASH_SHA512, key3, sizeof(key3), PLAIN, out) == 0 &&
+			hmac(WCR_HASH_SHA512, key3, sizeof(key3), big, big_len, out2) == 0 &&
+			memcmp(out, out2, 64) == 0, "hmac_file: multi-chunk file matches hmac (SHA-512)");
+	}
+	else {
+		check(0, "hmac_file: multi-chunk file matches hmac (SHA-512)");
+	}
+	free(big);
+
+	check(hmac_file(WCR_HASH_SHA256, key1, sizeof(key1), "wc_test_missing_file", out) != 0,
+		"hmac_file: rejects a missing file");
+	check(hmac_file(WCR_HASH_SHA256, NULL, 20, PLAIN, out) != 0 &&
+		hmac_file(WCR_HASH_SHA256, key1, 0, PLAIN, out) != 0,
+		"hmac_file: rejects a NULL or empty key");
+	check(hmac_file((wcr_hash_alg)99, key1, sizeof(key1), PLAIN, out) != 0,
+		"hmac_file: rejects an invalid algorithm");
+	remove(PLAIN);
+
 	wcr_secure_wipe(out, sizeof(out));
 	wcr_secure_wipe(out2, sizeof(out2));
 }
