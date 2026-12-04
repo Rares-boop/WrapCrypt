@@ -16,7 +16,29 @@
 extern "C" {
 #endif
 
+	/*
+	 * Return codes. Functions return int with one of these values:
+	 *   0         success
+	 *   > 0       success with extra information
+	 *   < 0       error
+	 * Values are part of the ABI: never renumber, only append new codes.
+	 */
+	typedef enum {
+		WCR_CREATED = 1,   /* success: the key did not exist and was created */
+		WCR_OK = 0,
+		WCR_ERR_ARGS = -1,
+		WCR_ERR_MEMORY = -2,
+		WCR_ERR_IO = -3,
+		WCR_ERR_NOT_FOUND = -4,
+		WCR_ERR_EXISTS = -5,
+		WCR_ERR_FORMAT = -6,
+		WCR_ERR_AUTH = -7,
+		WCR_ERR_CRYPTO = -8
+	} wcr_err;
+
 	/* Result of loading a keypair from a folder (shared by RSA and ECDSA). */
+	/* Deprecated: replaced by wcr_err (WCR_OK / WCR_CREATED / WCR_ERR_*).
+	Kept until the RSA and ECDSA keystores are migrated. */
 	typedef enum {
 		WCR_KEY_OK,        /* existing key loaded and validated */
 		WCR_KEY_MISSING,   /* no key file in the folder */
@@ -30,9 +52,16 @@ extern "C" {
 	/* Wipes a heap string (strlen + 1), frees it and sets the pointer to NULL. */
 	void wcr_free_string(char** str);
 
+	/*
+	 * Returns a short static English description of a wrapcrypt return code.
+	 * Never returns NULL; unknown codes give "unknown error".
+	 * The string must not be freed or modified.
+	 */
+	const char* wcr_strerror(int code);
+
 #ifdef __cplusplus
 }
-#endif // ! _cplusplus
+#endif // ! __cplusplus
 
 
 #endif // !WRAPCRYPT_COMMON_H

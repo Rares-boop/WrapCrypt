@@ -14,6 +14,7 @@ int main(void) {
 	OpenSSL_add_all_algorithms();
 	ERR_load_crypto_strings();
 
+	test_common();
 	test_aes();
 	test_master_key();
 	test_hash();

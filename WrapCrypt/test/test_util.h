@@ -62,6 +62,7 @@ int    eq_hex(const unsigned char* b, size_t n, const char* hex);
 size_t from_hex(const char* hex, unsigned char* out, size_t cap);
 
 /* ---------- test suites (one per file) ---------- */
+void test_common(void);       /* test_common.c */
 void test_aes(void);          /* test_aes.c */
 void test_master_key(void);   /* test_master_key.c */
 void test_hash(void);         /* test_hash.c */
