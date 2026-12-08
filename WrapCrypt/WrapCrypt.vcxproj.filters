@@ -72,6 +72,15 @@
     <ClCompile Include="wrapcrypt\src\engine\engine.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="wrapcrypt\src\engine\modes.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="wrapcrypt\src\engine\keys.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="wrapcrypt\src\engine\header.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h">
@@ -105,6 +114,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\engine.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="wrapcrypt\include\internal\engine_int.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
