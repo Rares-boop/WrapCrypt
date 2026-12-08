@@ -3,6 +3,8 @@
 
 /* Internal to wrapcrypt: not installed, not part of the public API. */
 
+#define WCR_MODE_NEEDS_PADDING 0x1u
+
 #include <stdio.h>
 #include <openssl/aes.h>
 #include <openssl/hmac.h>
@@ -51,6 +53,8 @@
 #define WCR_FILE_MIN_ITERATIONS     100000
 #define WCR_FILE_MAX_ITERATIONS     10000000
 
+#define WCR_FILE_CHUNK_SIZE         (64 * 1024)
+
 /* How the file key was obtained. Stored in the header: never renumber. */
 typedef enum {
 	WCR_KEY_TYPE_KEY = 0,   /* caller passed a key (e.g. from the keystore) */
@@ -81,6 +85,18 @@ typedef struct wcr_mode_ctx {
 	unsigned char ks[AES_BLOCK_SIZE];   /* stream modes: current keystream block */
 	unsigned int num;                   /* stream modes: bytes of ks already used (0..15) */
 } wcr_mode_ctx;
+
+/* Operations of one AES mode. One entry per mode in modes.c. */
+typedef struct wcr_mode_ops {
+	int (*init)(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
+		const unsigned char* iv);
+	int (*update)(wcr_mode_ctx* ctx, const unsigned char* in,
+		unsigned char* out, size_t len);
+	unsigned flags;
+} wcr_mode_ops;
+
+/* Returns the ops for mode, or NULL if the mode is unknown or not supported. */
+const wcr_mode_ops* wcr_mode_get(wcr_aes_mode mode);
 
 /* ---- modes.c ---- */
 int wcr_ctr_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,

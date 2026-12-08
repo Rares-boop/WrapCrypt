@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define WCR_TMP_SUFFIX ".tmp"
 
 #include <internal/fsutil.h>
 
@@ -155,5 +156,30 @@ int wcr_valid_name(const char* name) {
 	}
 
 	return 1;
+}
+
+char* wcr_tmp_path(const char* path) {
+	size_t path_len, total;
+	char* tmp;
+
+	if (!path || path[0] == '\0') {
+		return NULL;
+	}
+
+	path_len = strlen(path);
+	if (path_len > SIZE_MAX - sizeof(WCR_TMP_SUFFIX)) {
+		return NULL;
+	}
+
+	total = path_len + sizeof(WCR_TMP_SUFFIX);   /* sizeof includes the '\0' */
+	tmp = (char*)malloc(total);
+	if (!tmp) {
+		return NULL;
+	}
+
+	memcpy(tmp, path, path_len);
+	memcpy(tmp + path_len, WCR_TMP_SUFFIX, sizeof(WCR_TMP_SUFFIX));
+
+	return tmp;
 }
 

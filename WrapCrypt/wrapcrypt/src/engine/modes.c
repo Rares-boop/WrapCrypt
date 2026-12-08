@@ -2,6 +2,17 @@
 #include <internal/engine_int.h>
 #include <string.h>
 
+static const wcr_mode_ops MODES[] = {
+	[WCR_MODE_CTR] = { wcr_ctr_init, wcr_ctr_update, 0 },
+};
+
+const wcr_mode_ops* wcr_mode_get(wcr_aes_mode mode) {
+	if ((size_t)mode >= sizeof(MODES) / sizeof(MODES[0]) || !MODES[mode].init) {
+		return NULL;
+	}
+	return &MODES[mode];
+}
+
 /* ---- CTR ---- */
 
 int wcr_ctr_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,

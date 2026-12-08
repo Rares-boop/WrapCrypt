@@ -31,6 +31,9 @@ extern "C" {
 	/* 1 if name is safe to use as a single file name inside a folder, 0 otherwise. */
 	int wcr_valid_name(const char* name);
 
+	/* Returns a heap copy of path + ".tmp". Caller frees. NULL on error. */
+	char* wcr_tmp_path(const char* path);
+
 #ifdef __cplusplus
 }
 #endif
