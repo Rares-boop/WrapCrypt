@@ -26,15 +26,6 @@ void wcr_file_opts_init(wcr_file_opts* opts) {
 
 }
 
-static int cipher_allowed(wcr_cipher cipher) {
-	switch (cipher) {
-	case WCR_CIPHER_AES:
-		return 1;
-	default:
-		return 0;
-	}
-}
-
 static int validate_opts(const wcr_file_opts* opts, wcr_key_type key_type) {
 	int rc;
 
@@ -43,7 +34,7 @@ static int validate_opts(const wcr_file_opts* opts, wcr_key_type key_type) {
 		goto cleanup;
 	}
 
-	if (!cipher_allowed(opts->cipher) || wcr_mode_get(opts->mode) == NULL ||
+	if (!wcr_cipher_allowed(opts->cipher) || wcr_mode_get(opts->mode) == NULL ||
 		!wcr_mac_alg_allowed(opts->mac_alg)) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;

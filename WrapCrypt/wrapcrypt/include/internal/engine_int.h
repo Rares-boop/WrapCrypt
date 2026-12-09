@@ -108,6 +108,9 @@ int wcr_ctr_update(wcr_mode_ctx* ctx, const unsigned char* in,
 /* 1 if alg is accepted for the file MAC and key derivation, 0 otherwise. */
 int wcr_mac_alg_allowed(wcr_hash_alg alg);
 
+/* 1 if cipher is supported by this version, 0 otherwise. */
+int wcr_cipher_allowed(wcr_cipher cipher);
+
 /* Derives k_enc and k_mac from key and salt (see the format above). */
 int wcr_derive_keys(wcr_hash_alg alg, const unsigned char* key, size_t key_len,
 	const unsigned char salt[WCR_FILE_SALT_LEN],
@@ -120,5 +123,13 @@ int wcr_derive_keys(wcr_hash_alg alg, const unsigned char* key, size_t key_len,
  * have checked them. Returns WCR_OK, WCR_ERR_ARGS, WCR_ERR_IO or WCR_ERR_CRYPTO.
  */
 int wcr_write_header(FILE* f, HMAC_CTX* mac, const wcr_file_header* header);
+
+/*
+ * Reads and validates a file header. Fills h and copies the exact header bytes
+ * into raw (raw_len bytes) so the caller can feed them to the MAC once the keys
+ * are known. Returns WCR_OK, WCR_ERR_FORMAT, WCR_ERR_IO or WCR_ERR_ARGS.
+ */
+int wcr_read_header(FILE* f, wcr_file_header* h,
+	unsigned char raw[WCR_FILE_HEADER_MAX], size_t* raw_len);
 
 #endif /* WRAPCRYPT_INTERNAL_ENGINE_INT_H */

@@ -17,6 +17,15 @@ int wcr_mac_alg_allowed(wcr_hash_alg alg) {
 	}
 }
 
+int wcr_cipher_allowed(wcr_cipher cipher) {
+	switch (cipher) {
+	case WCR_CIPHER_AES:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
 int wcr_derive_keys(wcr_hash_alg alg, const unsigned char* master, size_t master_len,
 	const unsigned char salt[WCR_FILE_SALT_LEN], unsigned char k_enc[WCR_FILE_KEY_LEN],
 	unsigned char k_mac[WCR_FILE_KEY_LEN]) {
