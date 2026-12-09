@@ -67,6 +67,7 @@ void test_aes(void);          /* test_aes.c */
 void test_master_key(void);   /* test_master_key.c */
 void test_hash(void);         /* test_hash.c */
 void test_kdf(void);          /* test_kdf.c */
+void test_engine(void);       /* test_engine.c */
 void test_pbkdf2(void);       /* test_kdf.c */
 void test_des(void);          /* test_des.c */
 void test_rsa(void);          /* test_rsa.c */

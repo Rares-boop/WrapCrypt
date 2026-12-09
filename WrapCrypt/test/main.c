@@ -20,6 +20,7 @@ int main(void) {
 	test_hash();
 	test_kdf();
 	test_pbkdf2();
+	test_engine();
 	test_des();
 	test_rsa();
 	test_ecdsa();

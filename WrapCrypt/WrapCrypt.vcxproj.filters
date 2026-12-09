@@ -81,6 +81,9 @@
     <ClCompile Include="wrapcrypt\src\engine\header.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test\test_engine.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h">

@@ -220,4 +220,89 @@ cleanup:
 	return rc;
 }
 
+/* Resolves opts (NULL = defaults), validates them and fills h with fresh salt and IV. */
+static int prepare_header(const wcr_file_opts* opts, wcr_key_type key_type, wcr_file_header* h) {
+	int rc;
+	wcr_file_opts defaults;
+	const wcr_file_opts* o = opts;
+
+	if (!h) {
+		return WCR_ERR_ARGS;
+	}
+
+	if (!opts) {
+		wcr_file_opts_init(&defaults);
+		o = &defaults;
+	}
+
+	rc = validate_opts(o, key_type);
+	if (rc < 0) {
+		return rc;
+	}
+
+	h->cipher = o->cipher;
+	h->mode = o->mode;
+	h->mac_alg = o->mac_alg;
+	h->key_type = key_type;
+	h->iterations = (key_type == WCR_KEY_TYPE_PASSWORD) ? o->iterations : 0;
+
+	if (RAND_bytes(h->salt, WCR_FILE_SALT_LEN) != 1) {
+		return WCR_ERR_CRYPTO;
+	}
+
+	if (RAND_bytes(h->iv, AES_IV_LEN) != 1) {
+		return WCR_ERR_CRYPTO;
+	}
+
+	return WCR_OK;
+
+}
+
+int wcr_encrypt_file(const wcr_file_opts* opts,
+	const unsigned char* key, size_t key_len,
+	const char* in_path, const char* out_path) {
+	int rc;
+	wcr_file_header h;
+
+	if (!key || (key_len != AES_128_BYTES && key_len != AES_192_BYTES &&
+		key_len != AES_256_BYTES) || !in_path || !out_path) {
+		return WCR_ERR_ARGS;
+	}
+
+	rc = prepare_header(opts, WCR_KEY_TYPE_KEY, &h);
+	if (rc < 0) {
+		return rc;
+	}
+
+	return encrypt_core(&h, key, key_len, in_path, out_path);
+}
+
+int wcr_encrypt_file_password(const wcr_file_opts* opts,
+	const char* password, const char* in_path, const char* out_path) {
+	int rc;
+	wcr_file_header h;
+	unsigned char pkey[WCR_FILE_KEY_LEN];
+
+	if (!password || !in_path || !out_path) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	rc = prepare_header(opts, WCR_KEY_TYPE_PASSWORD, &h);
+	if (rc < 0) {
+		goto cleanup;
+	}
+
+	rc = wcr_pbkdf2(h.mac_alg, password, strlen(password), h.salt,
+		WCR_FILE_SALT_LEN, h.iterations, pkey, WCR_FILE_KEY_LEN);
+	if (rc < 0) {
+		goto cleanup;
+	}
+
+	rc = encrypt_core(&h, pkey, WCR_FILE_KEY_LEN, in_path, out_path);
+
+cleanup:
+	wcr_secure_wipe(pkey, WCR_FILE_KEY_LEN);
+	return rc;
+}
 
