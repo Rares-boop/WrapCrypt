@@ -8,6 +8,7 @@
 #define ENG_PLAIN  "wc_test_eng_plain.bin"
 #define ENG_OUT    "wc_test_eng_out.bin"
 #define ENG_OUT2   "wc_test_eng_out2.bin"
+#define ENG_BAD    "wc_test_eng_bad.bin"
 #define ENG_HDR    41          /* header length for a key-encrypted file */
 
 /* Reads a whole file into a new buffer. Caller frees. */
@@ -254,6 +255,141 @@ void test_engine(void) {
 		wcr_encrypt_file_password(NULL, "", ENG_PLAIN, ENG_OUT) < 0 && !file_exists(ENG_OUT),
 		"engine: NULL or empty password is rejected");
 
-	remove(ENG_PLAIN); remove(ENG_OUT); remove(ENG_OUT2);
+
+	/* ---- decryption through the library ---- */
+	{
+		static const size_t dsizes[] = { 0, 1, 31, 32, 33, 63, 64, 65, 65535, 65536, 65537, 131072, 200123 };
+		unsigned char key2[32];
+		unsigned char* tampered = NULL;
+		size_t k, tn;
+		int dec_ok = 1, flip_ok = 1, trunc_ok = 1;
+
+		/* round trip: 3 MAC hashes x sizes around the tag length and the 64 KB chunk */
+		for (i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
+			for (j = 0; j < sizeof(dsizes) / sizeof(dsizes[0]); j++) {
+				plain = (unsigned char*)malloc(dsizes[j] + 1);
+				if (!plain || RAND_bytes(plain, (int)dsizes[j] + 1) != 1) { dec_ok = 0; free(plain); plain = NULL; continue; }
+				f = fopen(ENG_PLAIN, "wb");
+				if (f) { fwrite(plain, 1, dsizes[j], f); fclose(f); }
+				remove(ENG_OUT); remove(ENG_OUT2);
+				wcr_file_opts_init(&opts);
+				opts.mac_alg = algs[i];
+				rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
+				if (rc == WCR_OK) rc = wcr_decrypt_file(key, sizeof(key), ENG_OUT, ENG_OUT2);
+				a = eng_slurp(ENG_OUT2, &na);
+				if (rc != WCR_OK || !a || na != dsizes[j] || (na && memcmp(a, plain, na) != 0)) {
+					snprintf(msg, sizeof(msg), "engine: decrypt round trip failed (hash %u, %u bytes, rc %d)",
+						(unsigned)i, (unsigned)dsizes[j], rc);
+					check(0, msg);
+					dec_ok = 0;
+				}
+				free(a); a = NULL;
+				free(plain); plain = NULL;
+			}
+		}
+		check(dec_ok, "engine: wcr_decrypt_file gives the original back (3 hashes x 13 sizes)");
+
+		/* every single bit of a small file flipped: always rejected, never any output */
+		f = fopen(ENG_PLAIN, "wb");
+		if (f) { fwrite("a short message for the bit flip test", 1, 37, f); fclose(f); }
+		remove(ENG_OUT);
+		rc = wcr_encrypt_file(NULL, key, sizeof(key), ENG_PLAIN, ENG_OUT);
+		b = eng_slurp(ENG_OUT, &nb);
+		tampered = b ? (unsigned char*)malloc(nb) : NULL;
+		if (rc != WCR_OK || !b || !tampered) flip_ok = 0;
+		for (k = 0; flip_ok && k < nb * 8; k++) {
+			memcpy(tampered, b, nb);
+			tampered[k / 8] ^= (unsigned char)(1u << (k % 8));
+			f = fopen(ENG_BAD, "wb");
+			if (f) { fwrite(tampered, 1, nb, f); fclose(f); }
+			remove(ENG_OUT2);
+			if (wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2) >= 0 ||
+				file_exists(ENG_OUT2) || file_exists(ENG_OUT2 ".tmp")) flip_ok = 0;
+		}
+		check(flip_ok, "engine: every single flipped bit (header, ciphertext, tag) is rejected, no output");
+
+		/* every truncation */
+		for (tn = 0; b && tn < nb; tn++) {
+			f = fopen(ENG_BAD, "wb");
+			if (f) { fwrite(b, 1, tn, f); fclose(f); }
+			remove(ENG_OUT2);
+			rc = wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2);
+			if ((rc != WCR_ERR_FORMAT && rc != WCR_ERR_AUTH) || file_exists(ENG_OUT2)) trunc_ok = 0;
+		}
+		check(trunc_ok, "engine: every truncation is rejected (FORMAT or AUTH), no output");
+
+		/* bytes appended after the tag */
+		if (b) {
+			f = fopen(ENG_BAD, "wb");
+			if (f) { fwrite(b, 1, nb, f); fwrite("XX", 1, 2, f); fclose(f); }
+		}
+		remove(ENG_OUT2);
+		check(wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2) == WCR_ERR_AUTH && !file_exists(ENG_OUT2),
+			"engine: bytes appended after the tag are rejected");
+		free(tampered);
+		free(b); b = NULL;
+
+		/* wrong key */
+		memcpy(key2, key, sizeof(key2));
+		key2[0] ^= 0x01;
+		remove(ENG_OUT2);
+		check(wcr_decrypt_file(key2, sizeof(key2), ENG_OUT, ENG_OUT2) == WCR_ERR_AUTH &&
+			!file_exists(ENG_OUT2) && !file_exists(ENG_OUT2 ".tmp"),
+			"engine: a wrong key gives WCR_ERR_AUTH and no output");
+		wcr_secure_wipe(key2, sizeof(key2));
+
+		/* existing output */
+		f = fopen(ENG_OUT2, "wb");
+		if (f) { fwrite("KEEP", 1, 4, f); fclose(f); }
+		rc = wcr_decrypt_file(key, sizeof(key), ENG_OUT, ENG_OUT2);
+		a = eng_slurp(ENG_OUT2, &na);
+		check(rc == WCR_ERR_EXISTS && a && na == 4 && memcmp(a, "KEEP", 4) == 0,
+			"engine: decrypting onto an existing file gives WCR_ERR_EXISTS, file untouched");
+		free(a); a = NULL;
+
+		/* not a wrapcrypt file, missing file, bad arguments */
+		f = fopen(ENG_BAD, "wb");
+		if (f) { fwrite("this is not an encrypted file at all, just text", 1, 47, f); fclose(f); }
+		remove(ENG_OUT2);
+		check(wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2) == WCR_ERR_FORMAT,
+			"engine: a non-wrapcrypt file gives WCR_ERR_FORMAT");
+		check(wcr_decrypt_file(key, sizeof(key), "wc_test_missing_file", ENG_OUT2) == WCR_ERR_NOT_FOUND,
+			"engine: a missing input gives WCR_ERR_NOT_FOUND");
+		check(wcr_decrypt_file(NULL, 32, ENG_OUT, ENG_OUT2) == WCR_ERR_ARGS &&
+			wcr_decrypt_file(key, 20, ENG_OUT, ENG_OUT2) == WCR_ERR_ARGS &&
+			wcr_decrypt_file(key, sizeof(key), NULL, ENG_OUT2) == WCR_ERR_ARGS &&
+			wcr_decrypt_file(key, sizeof(key), ENG_OUT, NULL) == WCR_ERR_ARGS,
+			"engine: decrypt rejects NULL key, bad key length and NULL paths");
+
+		/* password round trip, wrong password, mixing key and password files */
+		f = fopen(ENG_PLAIN, "wb");
+		if (f) { fwrite("secret data for the password test", 1, 33, f); fclose(f); }
+		remove(ENG_OUT); remove(ENG_OUT2);
+		wcr_file_opts_init(&opts);
+		opts.iterations = 100000;
+		opts.mac_alg = WCR_HASH_SHA512;
+		rc = wcr_encrypt_file_password(&opts, "correct horse", ENG_PLAIN, ENG_OUT);
+		if (rc == WCR_OK) rc = wcr_decrypt_file_password("correct horse", ENG_OUT, ENG_OUT2);
+		a = eng_slurp(ENG_OUT2, &na);
+		check(rc == WCR_OK && a && na == 33 && memcmp(a, "secret data for the password test", 33) == 0,
+			"engine: password round trip (SHA-512, 100000 iterations)");
+		free(a); a = NULL;
+
+		remove(ENG_OUT2);
+		check(wcr_decrypt_file_password("wrong horse", ENG_OUT, ENG_OUT2) == WCR_ERR_AUTH && !file_exists(ENG_OUT2),
+			"engine: a wrong password gives WCR_ERR_AUTH and no output");
+		check(wcr_decrypt_file(key, sizeof(key), ENG_OUT, ENG_OUT2) == WCR_ERR_FORMAT,
+			"engine: a password file given to wcr_decrypt_file gives WCR_ERR_FORMAT");
+		check(wcr_decrypt_file_password(NULL, ENG_OUT, ENG_OUT2) == WCR_ERR_ARGS &&
+			wcr_decrypt_file_password("", ENG_OUT, ENG_OUT2) == WCR_ERR_ARGS,
+			"engine: decrypt rejects a NULL or empty password");
+
+		remove(ENG_OUT);
+		rc = wcr_encrypt_file(NULL, key, sizeof(key), ENG_PLAIN, ENG_OUT);
+		check(rc == WCR_OK && wcr_decrypt_file_password("x", ENG_OUT, ENG_OUT2) == WCR_ERR_FORMAT,
+			"engine: a key file given to wcr_decrypt_file_password gives WCR_ERR_FORMAT");
+	}
+
+	remove(ENG_PLAIN); remove(ENG_OUT); remove(ENG_OUT2); remove(ENG_BAD);
 	wcr_secure_wipe(key, sizeof(key));
 }
