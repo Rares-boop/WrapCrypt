@@ -31,7 +31,8 @@ static unsigned char* eng_slurp(const char* path, size_t* len) {
 
 /*
  * Reference decryptor, written from the format in engine_int.h and independent
- * of the engine code: HKDF for the keys, HMAC over header || ciphertext, AES-CTR.
+ * of the engine code: HKDF for the keys, HMAC over header || ciphertext, then
+ * AES-CTR (CRYPTO_ctr128_encrypt) or AES-CBC + PKCS#7 (AES_cbc_encrypt).
  * Returns 0 on success, 1 on a format error, 2 on a bad tag.
  */
 static int eng_ref_decrypt_any(const char* path, const unsigned char* key, size_t key_len,
@@ -49,7 +50,7 @@ static int eng_ref_decrypt_any(const char* path, const unsigned char* key, size_
 	*pt = NULL;
 	*pt_len = 0;
 	if (!b || n < ENG_HDR || memcmp(b, "WCRF", 4) != 0 || b[4] != 1 || b[5] != WCR_CIPHER_AES ||
-		b[6] != WCR_MODE_CTR || b[8] > 1 || (b[8] == 1) != (password != NULL)) goto done;
+		(b[6] != WCR_MODE_CTR && b[6] != WCR_MODE_CBC) || b[8] > 1 || (b[8] == 1) != (password != NULL)) goto done;
 
 	*mac_alg = b[7];
 	pos = 9;
@@ -79,10 +80,24 @@ static int eng_ref_decrypt_any(const char* path, const unsigned char* key, size_
 	*pt = (unsigned char*)malloc(clen + 1);
 	if (!*pt) goto done;
 	memcpy(iv, b + pos + 16, 16);
-	memset(ecount, 0, sizeof(ecount));
-	AES_set_encrypt_key(k_enc, 256, &aes);
-	CRYPTO_ctr128_encrypt(b + hdr, *pt, clen, &aes, iv, ecount, &num, (block128_f)AES_encrypt);
-	*pt_len = clen;
+	if (b[6] == WCR_MODE_CTR) {
+		memset(ecount, 0, sizeof(ecount));
+		AES_set_encrypt_key(k_enc, 256, &aes);
+		CRYPTO_ctr128_encrypt(b + hdr, *pt, clen, &aes, iv, ecount, &num, (block128_f)AES_encrypt);
+		*pt_len = clen;
+	}
+	else {
+		/* CBC with PKCS#7, using OpenSSL's own AES_cbc_encrypt */
+		unsigned char pad;
+		size_t k;
+		if (clen == 0 || clen % 16 != 0) goto done;
+		AES_set_decrypt_key(k_enc, 256, &aes);
+		AES_cbc_encrypt(b + hdr, *pt, clen, &aes, iv, AES_DECRYPT);
+		pad = (*pt)[clen - 1];
+		if (pad < 1 || pad > 16) goto done;
+		for (k = clen - pad; k < clen; k++) if ((*pt)[k] != pad) goto done;
+		*pt_len = clen - pad;
+	}
 	rc = 0;
 
 done:
@@ -116,7 +131,10 @@ static int eng_flip(const char* path, size_t offset) {
 
 void test_engine(void) {
 	static const wcr_hash_alg algs[] = { WCR_HASH_SHA256, WCR_HASH_SHA384, WCR_HASH_SHA512 };
+	static const wcr_aes_mode modes[] = { WCR_MODE_CTR, WCR_MODE_CBC };
+	static const char* mode_names[] = { "CTR", "CBC" };
 	static const size_t sizes[] = { 0, 1, 15, 16, 17, 65535, 65536, 65537, 200123 };
+	size_t m;
 	unsigned char key[32];
 	unsigned char* plain = NULL;
 	unsigned char* dec = NULL;
@@ -132,30 +150,36 @@ void test_engine(void) {
 
 	RAND_bytes(key, sizeof(key));
 
-	/* round trip: 3 MAC hashes x sizes around the 64 KB chunk boundary */
-	for (i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
-		for (j = 0; j < sizeof(sizes) / sizeof(sizes[0]); j++) {
-			plain = (unsigned char*)malloc(sizes[j] + 1);
-			if (!plain || RAND_bytes(plain, (int)sizes[j] + 1) != 1) { all_ok = 0; free(plain); continue; }
-			f = fopen(ENG_PLAIN, "wb");
-			if (f) { fwrite(plain, 1, sizes[j], f); fclose(f); }
-			remove(ENG_OUT);
+	/* encryption checked by the reference decryptor: 2 modes x 3 MAC hashes x sizes around 64 KB */
+	for (m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
+		all_ok = 1;
+		for (i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
+			for (j = 0; j < sizeof(sizes) / sizeof(sizes[0]); j++) {
+				plain = (unsigned char*)malloc(sizes[j] + 1);
+				if (!plain || RAND_bytes(plain, (int)sizes[j] + 1) != 1) { all_ok = 0; free(plain); plain = NULL; continue; }
+				f = fopen(ENG_PLAIN, "wb");
+				if (f) { fwrite(plain, 1, sizes[j], f); fclose(f); }
+				remove(ENG_OUT);
 
-			wcr_file_opts_init(&opts);
-			opts.mac_alg = algs[i];
-			rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
-			if (rc != WCR_OK || eng_ref_decrypt(ENG_OUT, key, sizeof(key), &dec, &dec_len, &alg) != 0 ||
-				dec_len != sizes[j] || (sizes[j] && memcmp(dec, plain, sizes[j]) != 0) || alg != (int)algs[i]) {
-				snprintf(msg, sizeof(msg), "engine: round trip failed (hash %u, %u bytes, rc %d)",
-					(unsigned)i, (unsigned)sizes[j], rc);
-				check(0, msg);
-				all_ok = 0;
+				wcr_file_opts_init(&opts);
+				opts.mode = modes[m];
+				opts.mac_alg = algs[i];
+				rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
+				if (rc != WCR_OK || eng_ref_decrypt(ENG_OUT, key, sizeof(key), &dec, &dec_len, &alg) != 0 ||
+					dec_len != sizes[j] || (sizes[j] && memcmp(dec, plain, sizes[j]) != 0) || alg != (int)algs[i]) {
+					snprintf(msg, sizeof(msg), "engine: %s encryption failed (hash %u, %u bytes, rc %d)",
+						mode_names[m], (unsigned)i, (unsigned)sizes[j], rc);
+					check(0, msg);
+					all_ok = 0;
+				}
+				free(dec); dec = NULL;
+				free(plain); plain = NULL;
 			}
-			free(dec); dec = NULL;
-			free(plain); plain = NULL;
 		}
+		snprintf(msg, sizeof(msg), "engine: %s, 27 files (SHA-256/384/512 x 9 sizes) decrypt with the reference decryptor",
+			mode_names[m]);
+		check(all_ok, msg);
 	}
-	check(all_ok, "engine: 27 files (SHA-256/384/512 x 9 sizes) decrypt with the reference decryptor");
 
 	/* defaults */
 	remove(ENG_OUT);
@@ -201,9 +225,9 @@ void test_engine(void) {
 		"engine: a missing input gives WCR_ERR_NOT_FOUND and creates nothing");
 
 	/* invalid options and arguments are rejected before anything is written */
-	wcr_file_opts_init(&opts); opts.mode = WCR_MODE_CBC;
+	wcr_file_opts_init(&opts); opts.mode = WCR_MODE_PCBC;
 	rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
-	check(rc == WCR_ERR_ARGS && !file_exists(ENG_OUT), "engine: a mode without an implementation is rejected (CBC for now)");
+	check(rc == WCR_ERR_ARGS && !file_exists(ENG_OUT), "engine: a mode without an implementation is rejected (PCBC for now)");
 
 	wcr_file_opts_init(&opts); opts.mac_alg = WCR_HASH_MD5;
 	check(wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT) == WCR_ERR_ARGS,
@@ -258,73 +282,92 @@ void test_engine(void) {
 
 	/* ---- decryption through the library ---- */
 	{
-		static const size_t dsizes[] = { 0, 1, 31, 32, 33, 63, 64, 65, 65535, 65536, 65537, 131072, 200123 };
+		static const size_t dsizes[] = { 0, 1, 15, 16, 17, 31, 32, 33, 48, 63, 64, 65,
+			65519, 65520, 65535, 65536, 65537, 131072, 200123 };
 		unsigned char key2[32];
 		unsigned char* tampered = NULL;
 		size_t k, tn;
 		int dec_ok = 1, flip_ok = 1, trunc_ok = 1;
 
-		/* round trip: 3 MAC hashes x sizes around the tag length and the 64 KB chunk */
-		for (i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
-			for (j = 0; j < sizeof(dsizes) / sizeof(dsizes[0]); j++) {
-				plain = (unsigned char*)malloc(dsizes[j] + 1);
-				if (!plain || RAND_bytes(plain, (int)dsizes[j] + 1) != 1) { dec_ok = 0; free(plain); plain = NULL; continue; }
-				f = fopen(ENG_PLAIN, "wb");
-				if (f) { fwrite(plain, 1, dsizes[j], f); fclose(f); }
-				remove(ENG_OUT); remove(ENG_OUT2);
-				wcr_file_opts_init(&opts);
-				opts.mac_alg = algs[i];
-				rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
-				if (rc == WCR_OK) rc = wcr_decrypt_file(key, sizeof(key), ENG_OUT, ENG_OUT2);
-				a = eng_slurp(ENG_OUT2, &na);
-				if (rc != WCR_OK || !a || na != dsizes[j] || (na && memcmp(a, plain, na) != 0)) {
-					snprintf(msg, sizeof(msg), "engine: decrypt round trip failed (hash %u, %u bytes, rc %d)",
-						(unsigned)i, (unsigned)dsizes[j], rc);
-					check(0, msg);
-					dec_ok = 0;
+		/* round trip: 2 modes x 3 MAC hashes x sizes around the block, the tag and the 64 KB chunk */
+		for (m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
+			dec_ok = 1;
+			for (i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
+				for (j = 0; j < sizeof(dsizes) / sizeof(dsizes[0]); j++) {
+					plain = (unsigned char*)malloc(dsizes[j] + 1);
+					if (!plain || RAND_bytes(plain, (int)dsizes[j] + 1) != 1) { dec_ok = 0; free(plain); plain = NULL; continue; }
+					f = fopen(ENG_PLAIN, "wb");
+					if (f) { fwrite(plain, 1, dsizes[j], f); fclose(f); }
+					remove(ENG_OUT); remove(ENG_OUT2);
+					wcr_file_opts_init(&opts);
+					opts.mode = modes[m];
+					opts.mac_alg = algs[i];
+					rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
+					if (rc == WCR_OK) rc = wcr_decrypt_file(key, sizeof(key), ENG_OUT, ENG_OUT2);
+					a = eng_slurp(ENG_OUT2, &na);
+					if (rc != WCR_OK || !a || na != dsizes[j] || (na && memcmp(a, plain, na) != 0)) {
+						snprintf(msg, sizeof(msg), "engine: %s decrypt round trip failed (hash %u, %u bytes, rc %d)",
+							mode_names[m], (unsigned)i, (unsigned)dsizes[j], rc);
+						check(0, msg);
+						dec_ok = 0;
+					}
+					free(a); a = NULL;
+					free(plain); plain = NULL;
 				}
-				free(a); a = NULL;
-				free(plain); plain = NULL;
 			}
+			snprintf(msg, sizeof(msg), "engine: %s, wcr_decrypt_file gives the original back (3 hashes x 19 sizes)",
+				mode_names[m]);
+			check(dec_ok, msg);
 		}
-		check(dec_ok, "engine: wcr_decrypt_file gives the original back (3 hashes x 13 sizes)");
 
-		/* every single bit of a small file flipped: always rejected, never any output */
-		f = fopen(ENG_PLAIN, "wb");
-		if (f) { fwrite("a short message for the bit flip test", 1, 37, f); fclose(f); }
-		remove(ENG_OUT);
-		rc = wcr_encrypt_file(NULL, key, sizeof(key), ENG_PLAIN, ENG_OUT);
-		b = eng_slurp(ENG_OUT, &nb);
-		tampered = b ? (unsigned char*)malloc(nb) : NULL;
-		if (rc != WCR_OK || !b || !tampered) flip_ok = 0;
-		for (k = 0; flip_ok && k < nb * 8; k++) {
-			memcpy(tampered, b, nb);
-			tampered[k / 8] ^= (unsigned char)(1u << (k % 8));
-			f = fopen(ENG_BAD, "wb");
-			if (f) { fwrite(tampered, 1, nb, f); fclose(f); }
-			remove(ENG_OUT2);
-			if (wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2) >= 0 ||
-				file_exists(ENG_OUT2) || file_exists(ENG_OUT2 ".tmp")) flip_ok = 0;
+		/* every single bit flipped, every truncation: always rejected, never any output (CTR and CBC) */
+		for (m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
+			flip_ok = 1;
+			trunc_ok = 1;
+			f = fopen(ENG_PLAIN, "wb");
+			if (f) { fwrite("a short message for the bit flip test", 1, 37, f); fclose(f); }
+			remove(ENG_OUT);
+			wcr_file_opts_init(&opts);
+			opts.mode = modes[m];
+			rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
+			free(b);
+			b = eng_slurp(ENG_OUT, &nb);
+			free(tampered);
+			tampered = b ? (unsigned char*)malloc(nb) : NULL;
+			if (rc != WCR_OK || !b || !tampered) flip_ok = 0;
+			for (k = 0; flip_ok && k < nb * 8; k++) {
+				memcpy(tampered, b, nb);
+				tampered[k / 8] ^= (unsigned char)(1u << (k % 8));
+				f = fopen(ENG_BAD, "wb");
+				if (f) { fwrite(tampered, 1, nb, f); fclose(f); }
+				remove(ENG_OUT2);
+				if (wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2) >= 0 ||
+					file_exists(ENG_OUT2) || file_exists(ENG_OUT2 ".tmp")) flip_ok = 0;
+			}
+			snprintf(msg, sizeof(msg), "engine: %s, every single flipped bit (header, ciphertext, tag) is rejected, no output",
+				mode_names[m]);
+			check(flip_ok, msg);
+
+			for (tn = 0; b && tn < nb; tn++) {
+				f = fopen(ENG_BAD, "wb");
+				if (f) { fwrite(b, 1, tn, f); fclose(f); }
+				remove(ENG_OUT2);
+				rc = wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2);
+				if ((rc != WCR_ERR_FORMAT && rc != WCR_ERR_AUTH) || file_exists(ENG_OUT2)) trunc_ok = 0;
+			}
+			snprintf(msg, sizeof(msg), "engine: %s, every truncation is rejected (FORMAT or AUTH), no output",
+				mode_names[m]);
+			check(trunc_ok, msg);
 		}
-		check(flip_ok, "engine: every single flipped bit (header, ciphertext, tag) is rejected, no output");
 
-		/* every truncation */
-		for (tn = 0; b && tn < nb; tn++) {
-			f = fopen(ENG_BAD, "wb");
-			if (f) { fwrite(b, 1, tn, f); fclose(f); }
-			remove(ENG_OUT2);
-			rc = wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2);
-			if ((rc != WCR_ERR_FORMAT && rc != WCR_ERR_AUTH) || file_exists(ENG_OUT2)) trunc_ok = 0;
-		}
-		check(trunc_ok, "engine: every truncation is rejected (FORMAT or AUTH), no output");
-
-		/* bytes appended after the tag */
+		/* bytes appended after the tag (b is the last file from the loop above) */
 		if (b) {
 			f = fopen(ENG_BAD, "wb");
 			if (f) { fwrite(b, 1, nb, f); fwrite("XX", 1, 2, f); fclose(f); }
 		}
 		remove(ENG_OUT2);
-		check(wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2) == WCR_ERR_AUTH && !file_exists(ENG_OUT2),
+		rc = wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2);
+		check((rc == WCR_ERR_AUTH || rc == WCR_ERR_FORMAT) && !file_exists(ENG_OUT2),
 			"engine: bytes appended after the tag are rejected");
 		free(tampered);
 		free(b); b = NULL;
@@ -360,6 +403,67 @@ void test_engine(void) {
 			wcr_decrypt_file(key, sizeof(key), NULL, ENG_OUT2) == WCR_ERR_ARGS &&
 			wcr_decrypt_file(key, sizeof(key), ENG_OUT, NULL) == WCR_ERR_ARGS,
 			"engine: decrypt rejects NULL key, bad key length and NULL paths");
+
+		/* CBC: a file with a valid tag but invalid padding must still be rejected */
+		{
+			static const char info_enc[] = "wrapcrypt file v1 enc";
+			static const char info_mac[] = "wrapcrypt file v1 mac";
+			static const unsigned char bad_pads[] = { 0x00, 0x11, 0x05 };
+			unsigned char k_enc[32], k_mac[32], iv[16], pt[32], forged[ENG_HDR + 32 + 32];
+			AES_KEY aes;
+			int pad_ok = 1;
+
+			f = fopen(ENG_PLAIN, "wb");
+			if (f) { fwrite("x", 1, 1, f); fclose(f); }
+			remove(ENG_OUT);
+			wcr_file_opts_init(&opts);
+			opts.mode = WCR_MODE_CBC;
+			rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
+			free(b);
+			b = eng_slurp(ENG_OUT, &nb);
+			if (rc != WCR_OK || !b || nb < ENG_HDR ||
+				wcr_hkdf(WCR_HASH_SHA256, b + 9, 16, key, sizeof(key),
+					(const unsigned char*)info_enc, strlen(info_enc), k_enc, 32) != 0 ||
+				wcr_hkdf(WCR_HASH_SHA256, b + 9, 16, key, sizeof(key),
+					(const unsigned char*)info_mac, strlen(info_mac), k_mac, 32) != 0) pad_ok = 0;
+
+			/* last byte 0x00 (invalid), 0x11 (> block), 0x05 with the bytes before it not 0x05 */
+			for (k = 0; pad_ok && k < sizeof(bad_pads); k++) {
+				memset(pt, 'A', sizeof(pt));
+				pt[31] = bad_pads[k];
+				memcpy(iv, b + 25, 16);
+				AES_set_encrypt_key(k_enc, 256, &aes);
+				memcpy(forged, b, ENG_HDR);
+				AES_cbc_encrypt(pt, forged + ENG_HDR, sizeof(pt), &aes, iv, AES_ENCRYPT);
+				if (hmac(WCR_HASH_SHA256, k_mac, 32, forged, ENG_HDR + 32, forged + ENG_HDR + 32) != 0) { pad_ok = 0; break; }
+				f = fopen(ENG_BAD, "wb");
+				if (f) { fwrite(forged, 1, sizeof(forged), f); fclose(f); }
+				remove(ENG_OUT2);
+				if (wcr_decrypt_file(key, sizeof(key), ENG_BAD, ENG_OUT2) != WCR_ERR_FORMAT ||
+					file_exists(ENG_OUT2) || file_exists(ENG_OUT2 ".tmp")) pad_ok = 0;
+			}
+			check(pad_ok, "engine: CBC with a valid tag but invalid padding gives WCR_ERR_FORMAT, no output");
+
+			wcr_secure_wipe(k_enc, sizeof(k_enc));
+			wcr_secure_wipe(k_mac, sizeof(k_mac));
+			wcr_secure_wipe(&aes, sizeof(aes));
+			wcr_secure_wipe(pt, sizeof(pt));
+			free(b); b = NULL;
+		}
+
+		/* CBC + password */
+		f = fopen(ENG_PLAIN, "wb");
+		if (f) { fwrite("secret data for the password test", 1, 33, f); fclose(f); }
+		remove(ENG_OUT); remove(ENG_OUT2);
+		wcr_file_opts_init(&opts);
+		opts.mode = WCR_MODE_CBC;
+		opts.iterations = 100000;
+		rc = wcr_encrypt_file_password(&opts, "correct horse", ENG_PLAIN, ENG_OUT);
+		if (rc == WCR_OK) rc = wcr_decrypt_file_password("correct horse", ENG_OUT, ENG_OUT2);
+		a = eng_slurp(ENG_OUT2, &na);
+		check(rc == WCR_OK && a && na == 33 && memcmp(a, "secret data for the password test", 33) == 0,
+			"engine: CBC + password round trip");
+		free(a); a = NULL;
 
 		/* password round trip, wrong password, mixing key and password files */
 		f = fopen(ENG_PLAIN, "wb");

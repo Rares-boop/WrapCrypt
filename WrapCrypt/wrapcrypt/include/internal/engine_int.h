@@ -89,8 +89,10 @@ typedef struct wcr_mode_ctx {
 /* Operations of one AES mode. One entry per mode in modes.c. */
 typedef struct wcr_mode_ops {
 	int (*init)(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
-		const unsigned char* iv);
-	int (*update)(wcr_mode_ctx* ctx, const unsigned char* in,
+		const unsigned char* iv, int enc);
+	int (*encrypt)(wcr_mode_ctx* ctx, const unsigned char* in,
+		unsigned char* out, size_t len);
+	int (*decrypt)(wcr_mode_ctx* ctx, const unsigned char* in,
 		unsigned char* out, size_t len);
 	unsigned flags;
 } wcr_mode_ops;
@@ -99,9 +101,19 @@ typedef struct wcr_mode_ops {
 const wcr_mode_ops* wcr_mode_get(wcr_aes_mode mode);
 
 /* ---- modes.c ---- */
+/* CTR: same function for both directions; enc is ignored. */
 int wcr_ctr_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
-	const unsigned char* iv);
+	const unsigned char* iv, int enc);
 int wcr_ctr_update(wcr_mode_ctx* ctx, const unsigned char* in,
+	unsigned char* out, size_t len);
+
+/* CBC: len must be a multiple of AES_BLOCK_SIZE (padding is done by the engine).
+   in and out may be the same buffer. */
+int wcr_cbc_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
+	const unsigned char* iv, int enc);
+int wcr_cbc_encrypt(wcr_mode_ctx* ctx, const unsigned char* in,
+	unsigned char* out, size_t len);
+int wcr_cbc_decrypt(wcr_mode_ctx* ctx, const unsigned char* in,
 	unsigned char* out, size_t len);
 
 /* ---- keys.c ---- */
