@@ -1,11 +1,18 @@
 #define _POSIX_C_SOURCE 200809L
+
+#if defined(__APPLE__)
+#define _DARWIN_C_SOURCE
+#endif
+
 #define WCR_TMP_SUFFIX ".tmp"
 
 #include <internal/fsutil.h>
+#include <wrapcrypt/common.h>
 
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <ctype.h>
 
@@ -24,7 +31,7 @@ int wcr_init_folder(const char* path) {
 	int created;
 
 	if (path == NULL) {
-		return -1;
+		return WCR_ERR_ARGS;
 	}
 
 #ifdef _WIN32
@@ -35,8 +42,7 @@ int wcr_init_folder(const char* path) {
 #endif
 
 	if (!created && errno != EEXIST) {
-		perror("mkdir");
-		return -1;
+		return WCR_ERR_IO;
 	}
 
 #ifdef _WIN32
@@ -48,7 +54,7 @@ int wcr_init_folder(const char* path) {
 	}
 #endif
 
-	return 0;
+	return WCR_OK;
 }
 
 char* wcr_join_path(const char* base, const char* suffix) {
@@ -68,60 +74,55 @@ char* wcr_join_path(const char* base, const char* suffix) {
 }
 
 int wcr_flush_to_disk(FILE* fp) {
-	if (!fp) return -1;
+	if (!fp) return WCR_ERR_ARGS;
 
 	if (fflush(fp) != 0) {
-		perror("fflush");
-		return -1;
+		return WCR_ERR_IO;
 	}
 
 #ifdef _WIN32
 	if (_commit(_fileno(fp)) != 0) {
-		perror("_commit");
-		return -1;
+		return WCR_ERR_IO;
 	}
 #elif defined(__APPLE__)
 	/* fsync on macOS does not flush the drive cache; F_FULLFSYNC does.
 	   Some file systems don't support it, so fall back to fsync. */
 	if (fcntl(fileno(fp), F_FULLFSYNC) != 0 && fsync(fileno(fp)) != 0) {
-		perror("fsync");
-		return -1;
+		return WCR_ERR_IO;
 	}
 #else
 	if (fsync(fileno(fp)) != 0) {
-		perror("fsync");
-		return -1;
+		return WCR_ERR_IO;
 	}
 #endif
 
-	return 0;
+	return WCR_OK;
 }
 
 int wcr_commit_file(FILE** fp, const char* tmp_path, const char* final_path) {
-	int rc = 0;
+	int rc = WCR_OK;
 
-	if (!fp || !*fp || !tmp_path || !final_path) return -1;
+	if (!fp || !*fp || !tmp_path || !final_path) return WCR_ERR_ARGS;
 
-	if (wcr_flush_to_disk(*fp) != 0) rc = -1;
-	if (fclose(*fp) != 0) { perror("fclose"); rc = -1; }
+	if (wcr_flush_to_disk(*fp) != WCR_OK) rc = WCR_ERR_IO;
+	if (fclose(*fp) != 0) rc = WCR_ERR_IO;
 	*fp = NULL;
-	if (rc) return -1;
+	if (rc < 0) return rc;
 
 #ifdef _WIN32
 	if (!MoveFileExA(tmp_path, final_path,
 		MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-		fprintf(stderr, "MoveFileExA failed: %lu\n", GetLastError());
-		return -1;
+		return WCR_ERR_IO;
 	}
 #else
 	/* rename() atomically replaces final_path on POSIX */
 	if (rename(tmp_path, final_path) != 0) {
-		perror("rename");
-		return -1;
+		return WCR_ERR_IO;
 	}
 	/* TODO: fsync the parent directory so the rename itself survives a crash */
 #endif
-	return 0;
+
+	return WCR_OK;
 }
 
 void wcr_remove_stale_tmp(const char* dir, const char* pub_tmp_name,
@@ -182,4 +183,3 @@ char* wcr_tmp_path(const char* path) {
 
 	return tmp;
 }
-
