@@ -32,7 +32,8 @@ static unsigned char* eng_slurp(const char* path, size_t* len) {
 /*
  * Reference decryptor, written from the format in engine_int.h and independent
  * of the engine code: HKDF for the keys, HMAC over header || ciphertext, then
- * AES-CTR (CRYPTO_ctr128_encrypt) or AES-CBC + PKCS#7 (AES_cbc_encrypt).
+ * AES-CTR (CRYPTO_ctr128_encrypt), AES-CFB (AES_cfb128_encrypt), AES-OFB (AES_ofb128_encrypt),
+ * AES-CBC (AES_cbc_encrypt) or AES-PCBC (textbook loop), the last two with PKCS#7.
  * Returns 0 on success, 1 on a format error, 2 on a bad tag.
  */
 static int eng_ref_decrypt_any(const char* path, const unsigned char* key, size_t key_len,
@@ -50,7 +51,7 @@ static int eng_ref_decrypt_any(const char* path, const unsigned char* key, size_
 	*pt = NULL;
 	*pt_len = 0;
 	if (!b || n < ENG_HDR || memcmp(b, "WCRF", 4) != 0 || b[4] != 1 || b[5] != WCR_CIPHER_AES ||
-		(b[6] != WCR_MODE_CTR && b[6] != WCR_MODE_CBC) || b[8] > 1 || (b[8] == 1) != (password != NULL)) goto done;
+		b[6] > WCR_MODE_PCBC || b[8] > 1 || (b[8] == 1) != (password != NULL)) goto done;
 
 	*mac_alg = b[7];
 	pos = 9;
@@ -86,13 +87,38 @@ static int eng_ref_decrypt_any(const char* path, const unsigned char* key, size_
 		CRYPTO_ctr128_encrypt(b + hdr, *pt, clen, &aes, iv, ecount, &num, (block128_f)AES_encrypt);
 		*pt_len = clen;
 	}
+	else if (b[6] == WCR_MODE_CFB) {
+		int cfb_num = 0;
+		AES_set_encrypt_key(k_enc, 256, &aes);
+		AES_cfb128_encrypt(b + hdr, *pt, clen, &aes, iv, &cfb_num, AES_DECRYPT);
+		*pt_len = clen;
+	}
+	else if (b[6] == WCR_MODE_OFB) {
+		int ofb_num = 0;
+		AES_set_encrypt_key(k_enc, 256, &aes);
+		AES_ofb128_encrypt(b + hdr, *pt, clen, &aes, iv, &ofb_num);
+		*pt_len = clen;
+	}
 	else {
-		/* CBC with PKCS#7, using OpenSSL's own AES_cbc_encrypt */
+		/* CBC (OpenSSL's AES_cbc_encrypt) or PCBC (textbook loop), then PKCS#7 */
 		unsigned char pad;
 		size_t k;
 		if (clen == 0 || clen % 16 != 0) goto done;
 		AES_set_decrypt_key(k_enc, 256, &aes);
-		AES_cbc_encrypt(b + hdr, *pt, clen, &aes, iv, AES_DECRYPT);
+		if (b[6] == WCR_MODE_CBC) {
+			AES_cbc_encrypt(b + hdr, *pt, clen, &aes, iv, AES_DECRYPT);
+		}
+		else {
+			unsigned char d[16];
+			size_t q;
+			for (k = 0; k < clen; k += 16) {
+				AES_decrypt(b + hdr + k, d, &aes);
+				for (q = 0; q < 16; q++) {
+					(*pt)[k + q] = d[q] ^ iv[q];
+					iv[q] = (*pt)[k + q] ^ b[hdr + k + q];
+				}
+			}
+		}
 		pad = (*pt)[clen - 1];
 		if (pad < 1 || pad > 16) goto done;
 		for (k = clen - pad; k < clen; k++) if ((*pt)[k] != pad) goto done;
@@ -131,8 +157,8 @@ static int eng_flip(const char* path, size_t offset) {
 
 void test_engine(void) {
 	static const wcr_hash_alg algs[] = { WCR_HASH_SHA256, WCR_HASH_SHA384, WCR_HASH_SHA512 };
-	static const wcr_aes_mode modes[] = { WCR_MODE_CTR, WCR_MODE_CBC };
-	static const char* mode_names[] = { "CTR", "CBC" };
+	static const wcr_aes_mode modes[] = { WCR_MODE_CTR, WCR_MODE_CBC, WCR_MODE_CFB, WCR_MODE_OFB, WCR_MODE_PCBC };
+	static const char* mode_names[] = { "CTR", "CBC", "CFB", "OFB", "PCBC" };
 	static const size_t sizes[] = { 0, 1, 15, 16, 17, 65535, 65536, 65537, 200123 };
 	size_t m;
 	unsigned char key[32];
@@ -225,9 +251,9 @@ void test_engine(void) {
 		"engine: a missing input gives WCR_ERR_NOT_FOUND and creates nothing");
 
 	/* invalid options and arguments are rejected before anything is written */
-	wcr_file_opts_init(&opts); opts.mode = WCR_MODE_PCBC;
+	wcr_file_opts_init(&opts); opts.mode = (wcr_aes_mode)(WCR_MODE_PCBC + 1);
 	rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
-	check(rc == WCR_ERR_ARGS && !file_exists(ENG_OUT), "engine: a mode without an implementation is rejected (PCBC for now)");
+	check(rc == WCR_ERR_ARGS && !file_exists(ENG_OUT), "engine: an unknown mode is rejected");
 
 	wcr_file_opts_init(&opts); opts.mac_alg = WCR_HASH_MD5;
 	check(wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT) == WCR_ERR_ARGS,

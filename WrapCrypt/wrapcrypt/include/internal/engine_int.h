@@ -116,6 +116,29 @@ int wcr_cbc_encrypt(wcr_mode_ctx* ctx, const unsigned char* in,
 int wcr_cbc_decrypt(wcr_mode_ctx* ctx, const unsigned char* in,
 	unsigned char* out, size_t len);
 
+/* OFB: same function for both directions; enc is ignored. */
+int wcr_ofb_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
+	const unsigned char* iv, int enc);
+int wcr_ofb_update(wcr_mode_ctx* ctx, const unsigned char* in,
+	unsigned char* out, size_t len);
+
+/* CFB-128: stream mode, no padding. Encrypt and decrypt differ in what is fed back. */
+int wcr_cfb_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
+	const unsigned char* iv, int enc);
+int wcr_cfb_encrypt(wcr_mode_ctx* ctx, const unsigned char* in,
+	unsigned char* out, size_t len);
+int wcr_cfb_decrypt(wcr_mode_ctx* ctx, const unsigned char* in,
+	unsigned char* out, size_t len);
+
+/* PCBC: block mode, len must be a multiple of AES_BLOCK_SIZE (padding by the engine).
+   in and out may be the same buffer. */
+int wcr_pcbc_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
+	const unsigned char* iv, int enc);
+int wcr_pcbc_encrypt(wcr_mode_ctx* ctx, const unsigned char* in,
+	unsigned char* out, size_t len);
+int wcr_pcbc_decrypt(wcr_mode_ctx* ctx, const unsigned char* in,
+	unsigned char* out, size_t len);
+
 /* ---- keys.c ---- */
 /* 1 if alg is accepted for the file MAC and key derivation, 0 otherwise. */
 int wcr_mac_alg_allowed(wcr_hash_alg alg);
