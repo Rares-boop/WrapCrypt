@@ -6,9 +6,7 @@
 #include <wrapcrypt/common.h>
 #include <wrapcrypt/hash.h>
 
-/* File names inside the key folder. */
-#define WCR_RSA_PUB_FILE   "RSAPubKey.pem"
-#define WCR_RSA_PRIV_FILE  "RSAPrivKey.pem"
+/* Suffixes of the key files: dir/<name>.rsa.priv.pem and dir/<name>.rsa.pub.pem */
 #define WCR_RSA_PRIV_SUFFIX ".rsa.priv.pem"
 #define WCR_RSA_PUB_SUFFIX  ".rsa.pub.pem"
 
@@ -21,21 +19,28 @@ extern "C" {
 #endif
 
 	/*
-	 * Loads the RSA keypair saved in dir.
-	 * password is only read, never modified or freed.
-	 * Returns WCR_OK, WCR_ERR_NOT_FOUND (no key in dir), WCR_ERR_AUTH (wrong password
-	 * or corrupt key file), WCR_ERR_FORMAT (key smaller than WCR_RSA_MIN_BITS) or another wcr_err.
-	 * On success the caller owns *out and frees it with wcr_rsa_free.
+	 * name selects the key inside dir: letters, digits, '-', '_', '.', not starting
+	 * with '.', at most 64 characters.
 	 */
-	WCR_MUST_CHECK int wcr_rsa_load(const char* dir, const char* password, RSA** out);
+
+	 /*
+	  * Loads the RSA keypair name from dir.
+	  * password is only read, never modified or freed.
+	  * Returns WCR_OK, WCR_ERR_NOT_FOUND (no such key), WCR_ERR_AUTH (wrong password
+	  * or corrupt key file), WCR_ERR_FORMAT (key smaller than WCR_RSA_MIN_BITS) or another wcr_err.
+	  * On success the caller owns *out and frees it with wcr_rsa_free.
+	  */
+	WCR_MUST_CHECK int wcr_rsa_load(const char* dir, const char* name,
+		const char* password, RSA** out);
 
 	/*
 	 * Generates a new RSA keypair of bits (WCR_RSA_MIN_BITS..WCR_RSA_MAX_BITS) and saves
-	 * it in dir; the private key as encrypted PKCS#8. Refuses to overwrite an existing
-	 * key (WCR_ERR_EXISTS). password is only read.
+	 * it in dir as name; the private key as encrypted PKCS#8 with password (must not be
+	 * empty). Refuses to overwrite an existing key (WCR_ERR_EXISTS). password is only read.
 	 * On success the caller owns *out and frees it with wcr_rsa_free.
 	 */
-	WCR_MUST_CHECK int wcr_rsa_create(const char* dir, const char* password, int bits, RSA** out);
+	WCR_MUST_CHECK int wcr_rsa_create(const char* dir, const char* name,
+		const char* password, int bits, RSA** out);
 
 	/* TODO (v1.0): the functions below are declared but not implemented yet. */
 

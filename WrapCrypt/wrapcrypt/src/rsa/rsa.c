@@ -16,20 +16,26 @@ void wcr_rsa_free(RSA** key) {
 	*key = NULL;
 }
 
-int wcr_rsa_load(const char* dir, const char* password, RSA** out){
+int wcr_rsa_load(const char* dir, const char* name,
+	const char* password, RSA** out){
 	int rc;
 	char* priv_path = NULL;
 	FILE* fpriv = NULL;
 	RSA* rsa_keypair = NULL;
 
-	if (!dir || !password || !out) {
+	if (!dir || !name || !password || !out) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
 
 	*out = NULL;
 
-	priv_path = wcr_join_path(dir, WCR_RSA_PRIV_FILE);
+	if (!wcr_valid_name(name)) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	priv_path = wcr_join_path_suffix(dir, name, WCR_RSA_PRIV_SUFFIX);
 	if (!priv_path) {
 		rc = WCR_ERR_MEMORY;
 		goto cleanup;
@@ -81,7 +87,8 @@ cleanup:
 	return rc;
 }
 
-static int save_rsa_keypair(RSA* rsa_keypair, const char* path, const char* password) {
+static int save_rsa_keypair(RSA* rsa_keypair, const char* dir, const char *name,
+	const char* password) {
 	int rc;
 	char* pub_path = NULL;
 	char* priv_path = NULL;
@@ -96,10 +103,10 @@ static int save_rsa_keypair(RSA* rsa_keypair, const char* path, const char* pass
 		goto cleanup;
 	}
 
-	pub_path = wcr_join_path(path, WCR_RSA_PUB_FILE);
-	priv_path = wcr_join_path(path, WCR_RSA_PRIV_FILE);
-	pub_tmp = wcr_join_path(path, WCR_RSA_PUB_FILE  ".tmp");
-	priv_tmp = wcr_join_path(path, WCR_RSA_PRIV_FILE ".tmp");
+	pub_path = wcr_join_path_suffix(dir, name, WCR_RSA_PUB_SUFFIX);
+	priv_path = wcr_join_path_suffix(dir, name, WCR_RSA_PRIV_SUFFIX);
+	pub_tmp = pub_path ? wcr_tmp_path(pub_path) : NULL;
+	priv_tmp = priv_path ? wcr_tmp_path(priv_path) : NULL;
 	if (!pub_path || !priv_path || !pub_tmp || !priv_tmp) {
 		rc = WCR_ERR_MEMORY;
 		goto cleanup;
@@ -185,21 +192,23 @@ cleanup:
 	return rc;
 }
 
-int wcr_rsa_create(const char* dir, const char* password, int bits, RSA** out) {
+int wcr_rsa_create(const char* dir, const char* name,
+	const char* password, int bits, RSA** out){
 	int rc;
 	char* priv_path = NULL;
 	FILE* fpriv = NULL;
 	RSA* rsa_keypair = NULL;
 	BIGNUM* e = NULL;
 
-	if (!dir || !password || !out) {
+	if (!dir || !name || !password || !out) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
 
 	*out = NULL;
 
-	if (bits < WCR_RSA_MIN_BITS || bits > WCR_RSA_MAX_BITS) {
+	if (!wcr_valid_name(name) || bits < WCR_RSA_MIN_BITS ||
+		bits > WCR_RSA_MAX_BITS || password[0] == '\0') {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
@@ -208,11 +217,11 @@ int wcr_rsa_create(const char* dir, const char* password, int bits, RSA** out) {
 	rc = wcr_init_folder(dir);
 	if (rc < 0) goto cleanup;
 
-	wcr_remove_stale_tmp(dir, WCR_RSA_PUB_FILE, "");
-	wcr_remove_stale_tmp(dir, WCR_RSA_PRIV_FILE, "");
+	wcr_remove_stale_tmp(dir, name, WCR_RSA_PUB_SUFFIX);
+	wcr_remove_stale_tmp(dir, name, WCR_RSA_PRIV_SUFFIX);
 
 	// never overwrite an existing key
-	priv_path = wcr_join_path(dir, WCR_RSA_PRIV_FILE);
+	priv_path = wcr_join_path_suffix(dir, name, WCR_RSA_PRIV_SUFFIX);
 	if (!priv_path) {
 		rc = WCR_ERR_MEMORY;
 		goto cleanup;
@@ -242,7 +251,7 @@ int wcr_rsa_create(const char* dir, const char* password, int bits, RSA** out) {
 		goto cleanup;
 	}
 
-	rc = save_rsa_keypair(rsa_keypair, dir, password);
+	rc = save_rsa_keypair(rsa_keypair, dir, name, password);
 	if (rc < 0) goto cleanup;
 
 	*out = rsa_keypair;
