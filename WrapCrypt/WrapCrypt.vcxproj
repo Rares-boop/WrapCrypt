@@ -148,7 +148,7 @@
     <ClCompile Include="test\test_aes.c" />
     <ClCompile Include="test\test_common.c" />
     <ClCompile Include="test\test_des.c" />
-    <ClCompile Include="test\test_ecdsa.c" />
+    <ClCompile Include="test\test_ec.c" />
     <ClCompile Include="test\test_engine.c" />
     <ClCompile Include="test\test_hash.c" />
     <ClCompile Include="test\test_kdf.c" />

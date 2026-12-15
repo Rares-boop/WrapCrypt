@@ -2,13 +2,14 @@
 
 #include <openssl/pem.h>
 #include <openssl/obj_mac.h>
-#include <openssl/err.h>
+#include <openssl/evp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <wrapcrypt/common.h>
 #include <internal/fsutil.h>
+#include <limits.h>
 
 static const int EC_ALLOWED_CURVES[] = {
 	NID_X9_62_prime256v1,
@@ -16,60 +17,100 @@ static const int EC_ALLOWED_CURVES[] = {
 	NID_secp521r1
 };
 
-static EC_KEY* check_folder(const char* path, const char* password, wcr_key_status* status) {
-	EC_KEY* ec_keypair = NULL;
+static int ec_allowed_curve(int nid) {
+
+	for (size_t i = 0;i < sizeof(EC_ALLOWED_CURVES) / sizeof(EC_ALLOWED_CURVES[0]);i++) {
+		if (EC_ALLOWED_CURVES[i] == nid) {
+			return 1;
+		}
+	}
+
+	return 0;
+}
+
+void wcr_ec_free(EC_KEY** key) {
+	if (!key || !*key) return;
+	EC_KEY_free(*key);
+	*key = NULL;
+}
+
+int wcr_ec_load(const char* dir, const char* name, const char* password, EC_KEY** out) {
+	int rc;
 	char* priv_path = NULL;
 	FILE* fpriv = NULL;
-	*status = WCR_KEY_ERROR;
+	EC_KEY* ec_keypair = NULL;
 
-	if (!path || !password) {
-		fprintf(stderr, "Path or password not set\n");
+	if (!dir || !name || !password || !out) {
+		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
 
-	priv_path = wcr_join_path(path, ECDSA_PRIV);
+	*out = NULL;
+
+	if (!wcr_valid_name(name)) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	priv_path = wcr_join_path_suffix(dir, name, WCR_EC_PRIV_SUFFIX);
 	if (!priv_path) {
-		perror("Path in the ECDSA folder could not be allocated");
+		rc = WCR_ERR_MEMORY;
 		goto cleanup;
 	}
 
 	fpriv = fopen(priv_path, "rb");
 	if (!fpriv) {
 		if (errno == ENOENT) {
-			*status = WCR_KEY_MISSING;
+			rc = WCR_ERR_NOT_FOUND;
+			goto cleanup;
 		}
 		else {
-			perror("Private key could not be opened");
+			rc = WCR_ERR_IO;
+			goto cleanup;
 		}
-		goto cleanup;
 	}
 
-	ec_keypair = PEM_read_ECPrivateKey(fpriv, &ec_keypair, NULL, (void*)password);
+	ec_keypair = PEM_read_ECPrivateKey(fpriv, NULL, NULL, (void*)password);
 
 	if (!ec_keypair) {
-		fprintf(stderr, "Private key could not be read from the pem file\n");
-		ERR_print_errors_fp(stderr);
+		rc = WCR_ERR_AUTH;
 		goto cleanup;
 	}
 
-	*status = WCR_KEY_OK;
+	if (!ec_allowed_curve(EC_GROUP_get_curve_name(EC_KEY_get0_group(ec_keypair)))) {
+		rc = WCR_ERR_FORMAT;
+		goto cleanup;
+	}
+
+	if (EC_KEY_check_key(ec_keypair) != 1) {
+		rc = WCR_ERR_FORMAT;
+		goto cleanup;
+	}
+
+	*out = ec_keypair;
+	ec_keypair = NULL;
+
+	rc = WCR_OK;
 
 cleanup:
+	if (rc < 0) {
+		wcr_ec_free(&ec_keypair);
+	}
+
 	if (fpriv) {
-		if (fclose(fpriv) != 0) {
-			perror("fclose priv");
-		}
+		fclose(fpriv);
 		fpriv = NULL;
 	}
 
 	free(priv_path);
 	priv_path = NULL;
 
-	return ec_keypair;
+	return rc;
 }
 
-static int save_ec_keypair(EC_KEY* ec_keypair, const char* path, const char* password) {
-	int rc = -1;
+static int save_ec_keypair(EC_KEY* ec_keypair, const char *dir, const char* name,
+	const char *password) {
+	int rc;
 	char* pub_path = NULL;
 	char* pub_tmp = NULL;
 	char* priv_path = NULL;
@@ -77,49 +118,46 @@ static int save_ec_keypair(EC_KEY* ec_keypair, const char* path, const char* pas
 	FILE* fpub = NULL, * fpriv = NULL;
 	EVP_PKEY* pkey = NULL;
 
-	if (!ec_keypair || !path || !password || strlen(password) == 0) {
-		fprintf(stderr, "Invalid arguments for saving the EC key\n");
+	if (!ec_keypair || !dir || !name || !password || strlen(password) == 0) {
+		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
 
-	pub_path = wcr_join_path(path, ECDSA_PUB);
-	pub_tmp = wcr_join_path(path, ECDSA_PUB ".tmp");
+	if (strlen(password) > INT_MAX) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
 
-	if (!pub_path || !pub_tmp) {
-		fprintf(stderr, "Path for saving could not be allocated\n");
+	pub_path = wcr_join_path_suffix(dir, name, WCR_EC_PUB_SUFFIX);
+	priv_path = wcr_join_path_suffix(dir, name, WCR_EC_PRIV_SUFFIX);
+	pub_tmp = pub_path ? wcr_tmp_path(pub_path) : NULL;
+	priv_tmp = priv_path ? wcr_tmp_path(priv_path) : NULL;
+
+	if (!pub_path || !priv_path || !pub_tmp || !priv_tmp) {
+		rc = WCR_ERR_MEMORY;
 		goto cleanup;
 	}
 
 	fpub = fopen(pub_tmp, "wb");
 	if (!fpub) {
-		fprintf(stderr, "Public key file could not be opened\n");
+		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
 
 	if (!PEM_write_EC_PUBKEY(fpub, ec_keypair)) {
-		fprintf(stderr, "Public ECDSA key could not be written to disk\n");
-		ERR_print_errors_fp(stderr);
-		goto cleanup;
-	}
-
-	priv_path = wcr_join_path(path, ECDSA_PRIV);
-	priv_tmp = wcr_join_path(path, ECDSA_PRIV ".tmp");
-
-	if (!priv_path || !priv_tmp) {
-		fprintf(stderr, "Path for saving could not be allocated\n");
+		rc = WCR_ERR_CRYPTO;
 		goto cleanup;
 	}
 
 	fpriv = fopen(priv_tmp, "wb");
 	if (!fpriv) {
-		fprintf(stderr, "Private key file could not be opened\n");
+		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
 
 	pkey = EVP_PKEY_new();
 	if (!pkey || !EVP_PKEY_set1_EC_KEY(pkey, ec_keypair)) {
-		fprintf(stderr, "EC key could not be wrapped\n");
-		ERR_print_errors_fp(stderr);
+		rc = WCR_ERR_CRYPTO;
 		goto cleanup;
 	}
 
@@ -132,35 +170,33 @@ static int save_ec_keypair(EC_KEY* ec_keypair, const char* path, const char* pas
 
 	if (!PEM_write_PKCS8PrivateKey(fpriv, pkey, EVP_aes_256_cbc(),
 		(char*)password, (int)strlen(password), NULL, NULL)) {
-		fprintf(stderr, "Private EC key could not be written to disk\n");
-		ERR_print_errors_fp(stderr);
+		rc = WCR_ERR_CRYPTO;
 		goto cleanup;
 	}
 
-	if (wcr_commit_file(&fpub, pub_tmp, pub_path) != 0) goto cleanup;
-	if (wcr_commit_file(&fpriv, priv_tmp, priv_path) != 0) goto cleanup;
+	rc = wcr_commit_file(&fpriv, priv_tmp, priv_path);
+	if (rc < 0) goto cleanup;
 
-	rc = 0;
+	rc = wcr_commit_file(&fpub, pub_tmp, pub_path);
+	if (rc < 0) goto cleanup;
+
+	rc = WCR_OK;
 
 cleanup:
 	EVP_PKEY_free(pkey);
 	pkey = NULL;
 
 	if (fpub) {
-		if (fclose(fpub) != 0) {
-			perror("fclose pub");
-		}
+		fclose(fpub);
 		fpub = NULL;
 	}
 
 	if (fpriv) {
-		if (fclose(fpriv) != 0) {
-			perror("fclose priv");
-		}
+		fclose(fpriv);
 		fpriv = NULL;
 	}
 
-	if (rc != 0) {
+	if (rc < 0) {
 		if (pub_tmp) remove(pub_tmp);
 		if (priv_tmp) remove(priv_tmp);
 	}
@@ -180,124 +216,115 @@ cleanup:
 	return rc;
 }
 
-int generate_ec_keypair(EC_KEY** ec_keypair, int nid) {
-	if (!ec_keypair || *ec_keypair || nid <= 0) {
-		fprintf(stderr, "Invalid arguments for getting the EC key\n");
-		return -1;
-	}
-
-	*ec_keypair = EC_KEY_new_by_curve_name(nid);
-	if (!*ec_keypair) {
-		fprintf(stderr, "EC key group could not be generated\n");
-		ERR_print_errors_fp(stderr);
-
-		return -1;
-	}
-
-	if (EC_KEY_generate_key(*ec_keypair) != 1) {
-		fprintf(stderr, "EC keypair could not be generated\n");
-		ERR_print_errors_fp(stderr);
-
-		EC_KEY_free(*ec_keypair);
-		*ec_keypair = NULL;
-
-		return -1;
-	}
-
-	return 0;
-}
-
-static EC_KEY* get_ec_keypair(int nid, const char* path, const char* password,
-	wcr_key_status* out_status) {
-	wcr_key_status status = WCR_KEY_ERROR;
+int wcr_ec_generate(int nid, EC_KEY **out) {
+	int rc;
 	EC_KEY* ec_keypair = NULL;
 
-	if (nid <= 0 || !path || !password) {
-		fprintf(stderr, "Invalid arguments for getting the EC key\n");
+	if (!out) {
+		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
 
-	ec_keypair = check_folder(path, password, &status);
+	*out = NULL;
 
-	if (status == WCR_KEY_ERROR) {
+	if (!ec_allowed_curve(nid)) {
+		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
 
-	if (status == WCR_KEY_OK) {
-		if (EC_GROUP_get_curve_name(EC_KEY_get0_group(ec_keypair)) != nid) {
-			fprintf(stderr, "Stored EC key is on a different curve\n");
-			EC_KEY_free(ec_keypair);
-			ec_keypair = NULL;
-			status = WCR_KEY_ERROR;
-		}
-		else if (EC_KEY_check_key(ec_keypair) != 1) {
-			fprintf(stderr, "Stored EC key is invalid\n");
-			ERR_print_errors_fp(stderr);
-			EC_KEY_free(ec_keypair);
-			ec_keypair = NULL;
-			status = WCR_KEY_ERROR;
-		}
+	ec_keypair = EC_KEY_new_by_curve_name(nid);
+	if (!ec_keypair) {
+		rc = WCR_ERR_MEMORY;
 		goto cleanup;
 	}
 
-	if (generate_ec_keypair(&ec_keypair, nid) != 0) {
-		fprintf(stderr, "Key generation error\n");
-		status = WCR_KEY_ERROR;
-
+	if (EC_KEY_generate_key(ec_keypair) != 1) {
+		rc = WCR_ERR_CRYPTO;
 		goto cleanup;
 	}
 
-	status = WCR_KEY_CREATED;
+	*out = ec_keypair;
+	ec_keypair = NULL;
 
-cleanup:
-	if (out_status) *out_status = status;
-	return ec_keypair;
-}
+	rc = WCR_OK;
 
-int load_ec_keypair(EC_KEY** ec_keypair, int nid, const char* path,
-	const char* password, wcr_key_status* out_status) {
-	int rc = -1;
-	wcr_key_status status = WCR_KEY_ERROR;
-
-	if (!ec_keypair || *ec_keypair || !path || !password || strlen(password) == 0) {
-		fprintf(stderr, "Invalid arguments for loading the EC keypair\n");
-		if (out_status) *out_status = WCR_KEY_ERROR;
-
-		return -1;
+cleanup:	
+	if (rc < 0) {
+		wcr_ec_free(&ec_keypair);
 	}
 
-	if (wcr_init_folder(path) != 0) {
-		fprintf(stderr, "Folder for ec keypair could not be initialized\n");
-		goto cleanup;
-	}
-
-	wcr_remove_stale_tmp(path, ECDSA_PUB ".tmp", ECDSA_PRIV ".tmp");
-
-	*ec_keypair = get_ec_keypair(nid, path, password, &status);
-	if (!*ec_keypair) {
-		fprintf(stderr, "Keys could not be loaded or generated\n");
-		goto cleanup;
-	}
-
-	if (status == WCR_KEY_CREATED) {
-		if (save_ec_keypair(*ec_keypair, path, password) != 0) {
-			fprintf(stderr, "Keys could not be saved on disk\n");
-			status = WCR_KEY_ERROR;
-
-			goto cleanup;
-		}
-	}
-
-	rc = 0;
-
-cleanup:
-	if (ec_keypair && *ec_keypair && rc != 0) {
-		EC_KEY_free(*ec_keypair);
-		*ec_keypair = NULL;
-	}
-
-	if (out_status) *out_status = status;
 	return rc;
 }
+
+int wcr_ec_create(const char* dir, const char* name,
+	const char* password, int nid, EC_KEY** out) {
+	int rc;
+	char* priv_path = NULL;
+	FILE* fpriv = NULL;
+	EC_KEY* ec_keypair = NULL;
+
+	if (!dir || !name || !password || !out) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	*out = NULL;
+
+	if (!wcr_valid_name(name) || !ec_allowed_curve(nid) || password[0] == '\0') {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	rc = wcr_init_folder(dir);
+	if (rc < 0) goto cleanup;
+
+	wcr_remove_stale_tmp(dir, name, WCR_EC_PUB_SUFFIX);
+	wcr_remove_stale_tmp(dir, name, WCR_EC_PRIV_SUFFIX);
+
+	priv_path = wcr_join_path_suffix(dir, name, WCR_EC_PRIV_SUFFIX);
+	if (!priv_path) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	fpriv = fopen(priv_path, "rb");
+	if (fpriv) {
+		rc = WCR_ERR_EXISTS;
+		goto cleanup;
+	}
+	if (errno != ENOENT) {
+		rc = WCR_ERR_IO;
+		goto cleanup;
+	}
+
+	rc = wcr_ec_generate(nid, &ec_keypair);
+	if (rc < 0) goto cleanup;
+
+	rc = save_ec_keypair(ec_keypair, dir, name, password);
+	if (rc < 0) goto cleanup;
+
+	*out = ec_keypair;
+	ec_keypair = NULL;
+
+	rc = WCR_OK;
+
+cleanup:
+	if (rc < 0) {
+		wcr_ec_free(&ec_keypair);
+	}
+
+	if (fpriv) {
+		fclose(fpriv);
+		fpriv = NULL;
+	}
+
+	free(priv_path);
+	priv_path = NULL;
+
+	return rc;
+}
+
+
+
 
 

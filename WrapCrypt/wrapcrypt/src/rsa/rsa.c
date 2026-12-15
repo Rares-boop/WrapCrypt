@@ -208,7 +208,8 @@ int wcr_rsa_create(const char* dir, const char* password, int bits, RSA** out) {
 	rc = wcr_init_folder(dir);
 	if (rc < 0) goto cleanup;
 
-	wcr_remove_stale_tmp(dir, WCR_RSA_PUB_FILE ".tmp", WCR_RSA_PRIV_FILE ".tmp");
+	wcr_remove_stale_tmp(dir, WCR_RSA_PUB_FILE, "");
+	wcr_remove_stale_tmp(dir, WCR_RSA_PRIV_FILE, "");
 
 	// never overwrite an existing key
 	priv_path = wcr_join_path(dir, WCR_RSA_PRIV_FILE);

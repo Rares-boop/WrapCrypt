@@ -18,15 +18,18 @@ extern "C" {
 	/* Returns a malloc'd "base/name" or NULL. Caller frees. */
 	char* wcr_join_path(const char* base, const char* suffix);
 
+	/* Returns a malloc'd "base/name" + suffix or NULL. Caller frees. */
+	char* wcr_join_path_suffix(const char* base, const char* name, const char* suffix);
+
 	/* Flushes, commits to disk and closes *fp (always sets it to NULL),
 	   then atomically renames tmp_path over final_path.
 	   Returns WCR_OK, WCR_ERR_ARGS or WCR_ERR_IO. */
 	int wcr_commit_file(FILE** fp, const char* tmp_path, const char* final_path);
 
-	/* Removes leftover temporary files from an interrupted save. Best effort. */
-	void wcr_remove_stale_tmp(const char* dir, const char* pub_tmp_name,
-		const char* priv_tmp_name);
-
+	/* Best effort: removes dir/<name><suffix>.tmp left over from an interrupted save.
+	   suffix may be "" when name is already the full file name. */
+	void wcr_remove_stale_tmp(const char* dir, const char* name, const char* suffix);
+	 
 	/* Flushes the stdio buffer and forces the OS to write the file to disk.
 	   Returns WCR_OK, WCR_ERR_ARGS or WCR_ERR_IO. */
 	int wcr_flush_to_disk(FILE* fp);

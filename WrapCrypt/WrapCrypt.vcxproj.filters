@@ -63,7 +63,7 @@
     <ClCompile Include="test\test_rsa.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="test\test_ecdsa.c">
+    <ClCompile Include="test\test_ec.c">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="test\test_common.c">

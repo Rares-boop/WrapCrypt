@@ -73,6 +73,34 @@ char* wcr_join_path(const char* base, const char* suffix) {
 	return p;
 }
 
+char* wcr_join_path_suffix(const char* base, const char* name, const char* suffix) {
+	size_t base_len, name_len, suffix_len;
+	char* p;
+
+	if (!base || !name || !suffix) return NULL;
+
+	base_len = strlen(base);
+	name_len = strlen(name);
+	suffix_len = strlen(suffix);
+
+	/* total = base_len + 1 ('/') + name_len + suffix_len + 1 ('\0') */
+	if (base_len > SIZE_MAX - 2 ||
+		name_len > SIZE_MAX - 2 - base_len ||
+		suffix_len > SIZE_MAX - 2 - base_len - name_len) {
+		return NULL;
+	}
+
+	p = (char*)malloc(base_len + 1 + name_len + suffix_len + 1);
+	if (!p) return NULL;
+
+	memcpy(p, base, base_len);
+	p[base_len] = '/';
+	memcpy(p + base_len + 1, name, name_len);
+	memcpy(p + base_len + 1 + name_len, suffix, suffix_len + 1);   /* +1 copies the '\0' */
+
+	return p;
+}
+
 int wcr_flush_to_disk(FILE* fp) {
 	if (!fp) return WCR_ERR_ARGS;
 
@@ -125,18 +153,23 @@ int wcr_commit_file(FILE** fp, const char* tmp_path, const char* final_path) {
 	return WCR_OK;
 }
 
-void wcr_remove_stale_tmp(const char* dir, const char* pub_tmp_name,
-	const char* priv_tmp_name) {
-	if (!dir || !pub_tmp_name || !priv_tmp_name) return;
+void wcr_remove_stale_tmp(const char* dir, const char* name, const char* suffix) {
+	char* path = NULL;
+	char* tmp = NULL;
 
-	char* pub_tmp = wcr_join_path(dir, pub_tmp_name);
-	char* priv_tmp = wcr_join_path(dir, priv_tmp_name);
+	if (!dir || !name || !suffix) return;
 
-	if (pub_tmp)  (void)remove(pub_tmp);
-	if (priv_tmp) (void)remove(priv_tmp);
+	path = wcr_join_path_suffix(dir, name, suffix);
+	if (!path) return;
 
-	free(pub_tmp);
-	free(priv_tmp);
+	tmp = wcr_tmp_path(path);
+	if (tmp) (void)remove(tmp);
+
+	free(tmp);
+	tmp = NULL;
+
+	free(path);
+	path = NULL;
 }
 
 int wcr_valid_name(const char* name) {

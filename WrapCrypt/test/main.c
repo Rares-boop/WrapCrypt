@@ -23,7 +23,7 @@ int main(void) {
 	test_engine();
 	test_des();
 	test_rsa();
-	test_ecdsa();
+	test_ec();
 
 	remove(PLAIN); remove(ENC); remove(DEC); remove(BAD);
 

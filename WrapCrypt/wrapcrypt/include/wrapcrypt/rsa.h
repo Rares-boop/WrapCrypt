@@ -9,6 +9,8 @@
 /* File names inside the key folder. */
 #define WCR_RSA_PUB_FILE   "RSAPubKey.pem"
 #define WCR_RSA_PRIV_FILE  "RSAPrivKey.pem"
+#define WCR_RSA_PRIV_SUFFIX ".rsa.priv.pem"
+#define WCR_RSA_PUB_SUFFIX  ".rsa.pub.pem"
 
 /* Accepted key sizes, in bits, for generation and for keys loaded from disk. */
 #define WCR_RSA_MIN_BITS   3072
