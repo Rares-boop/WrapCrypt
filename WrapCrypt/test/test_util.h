@@ -8,7 +8,7 @@
 #include <wrapcrypt/aes.h>
 #include <wrapcrypt/legacy/des.h>
 #include <wrapcrypt/rsa.h>
-#include <wrapcrypt/ecdsa.h>
+#include <wrapcrypt/ec.h>
 #include <wrapcrypt/common.h>
 #include <wrapcrypt/hash.h>
 #include <wrapcrypt/kdf.h>

@@ -18,7 +18,7 @@
     <ClCompile Include="wrapcrypt\src\rsa\rsa.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="wrapcrypt\src\ecdsa\ecdsa.c">
+    <ClCompile Include="wrapcrypt\src\ec\ec.c">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="wrapcrypt\src\aes\aes.c">
@@ -92,7 +92,7 @@
     <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\des.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\ecdsa.h">
+    <ClInclude Include="wrapcrypt\include\wrapcrypt\ec.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\aes.h">

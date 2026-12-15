@@ -121,3 +121,6 @@ scratch/
 
 # smoke test
 wc_test_*
+
+# ===== Third-party (OpenSSL: see README) =====
+third_party/

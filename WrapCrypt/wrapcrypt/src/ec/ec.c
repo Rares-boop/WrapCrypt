@@ -1,6 +1,7 @@
-#include <wrapcrypt/ecdsa.h>
+#include <wrapcrypt/ec.h>
 
 #include <openssl/pem.h>
+#include <openssl/obj_mac.h>
 #include <openssl/err.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,6 +9,12 @@
 #include <errno.h>
 #include <wrapcrypt/common.h>
 #include <internal/fsutil.h>
+
+static const int EC_ALLOWED_CURVES[] = {
+	NID_X9_62_prime256v1,
+	NID_secp384r1,
+	NID_secp521r1
+};
 
 static EC_KEY* check_folder(const char* path, const char* password, wcr_key_status* status) {
 	EC_KEY* ec_keypair = NULL;
