@@ -12,7 +12,7 @@ static void hkdf_case(const char* name, const char* ikm_hex, const char* salt_he
 	from_hex(okm_hex, expect, sizeof(expect));
 	snprintf(msg, sizeof(msg), "hkdf: %s", name);
 	check(wcr_hkdf(WCR_HASH_SHA256, salt_len ? salt : NULL, salt_len, ikm, ikm_len,
-		info_len ? info : NULL, info_len, okm, L) == 0 && memcmp(okm, expect, L) == 0, msg);
+		info_len ? info : NULL, info_len, okm, L) == WCR_OK && memcmp(okm, expect, L) == 0, msg);
 	wcr_secure_wipe(okm, sizeof(okm));
 }
 
@@ -45,21 +45,26 @@ void test_kdf(void) {
 		"8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8");
 
 	memset(key, 0x42, sizeof(key));
-	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 0, out, 255 * 32) == 0,
+	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 0, out, 255 * 32) == WCR_OK,
 		"hkdf: accepts the maximum length (255 blocks)");
-	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 0, out, 255 * 32 + 1) != 0,
+	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 0, out, 255 * 32 + 1) == WCR_ERR_ARGS,
 		"hkdf: rejects more than 255 blocks");
-	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 0, NULL, 32, NULL, 0, out, 32) != 0 &&
-		wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, 0, NULL, 0, out, 32) != 0,
+	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 0, NULL, 32, NULL, 0, out, 32) == WCR_ERR_ARGS &&
+		wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, 0, NULL, 0, out, 32) == WCR_ERR_ARGS,
 		"hkdf: rejects a NULL or empty ikm");
-	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 5, key, sizeof(key), NULL, 0, out, 32) != 0 &&
-		wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 5, out, 32) != 0,
+	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 5, key, sizeof(key), NULL, 0, out, 32) == WCR_ERR_ARGS &&
+		wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 5, out, 32) == WCR_ERR_ARGS,
 		"hkdf: rejects NULL salt or info with a non-zero length");
-	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 0, NULL, 32) != 0 &&
-		wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 0, out, 0) != 0,
+	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 0, NULL, 32) == WCR_ERR_ARGS &&
+		wcr_hkdf(WCR_HASH_SHA256, NULL, 0, key, sizeof(key), NULL, 0, out, 0) == WCR_ERR_ARGS,
 		"hkdf: rejects a NULL or empty output");
-	check(wcr_hkdf((wcr_hash_alg)99, NULL, 0, key, sizeof(key), NULL, 0, out, 32) != 0,
+	check(wcr_hkdf((wcr_hash_alg)99, NULL, 0, key, sizeof(key), NULL, 0, out, 32) == WCR_ERR_ARGS,
 		"hkdf: rejects an invalid algorithm");
+
+	/* a rejected call must not touch the caller's buffer */
+	memset(out, 0xAA, 64);
+	check(wcr_hkdf(WCR_HASH_SHA256, NULL, 0, NULL, 32, NULL, 0, out, 64) == WCR_ERR_ARGS &&
+		out[0] == 0xAA && out[63] == 0xAA, "hkdf: a rejected call leaves out untouched");
 
 	wcr_secure_wipe(out, sizeof(out));
 	wcr_secure_wipe(key, sizeof(key));
@@ -73,31 +78,40 @@ void test_pbkdf2(void) {
 	printf("\n== PBKDF2 ==\n");
 
 	/* RFC 6070 test case 5 (HMAC-SHA1, 36-byte salt, 2 output blocks) */
-	check(wcr_pbkdf2(WCR_HASH_SHA1, "passwordPASSWORDpassword", 24, salt36, 36, 4096, out, 25) == 0 &&
+	check(wcr_pbkdf2(WCR_HASH_SHA1, "passwordPASSWORDpassword", 24, salt36, 36, 4096, out, 25) == WCR_OK &&
 		eq_hex(out, 25, "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038"),
 		"pbkdf2: RFC 6070 test case 5 (SHA-1)");
 
 	/* SHA-256 must match OpenSSL directly, and differ from SHA-1 */
-	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, 1000, out, 32) == 0 &&
+	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, 1000, out, 32) == WCR_OK &&
 		PKCS5_PBKDF2_HMAC("password", 8, salt16, 16, 1000, EVP_sha256(), 32, out2) == 1 &&
 		memcmp(out, out2, 32) == 0, "pbkdf2: SHA-256 matches OpenSSL");
 
-	check(wcr_pbkdf2(WCR_HASH_SHA1, "password", 8, (const unsigned char*)"salt", 4, 4096, out, 20) != 0,
+	check(wcr_pbkdf2(WCR_HASH_SHA1, "password", 8, (const unsigned char*)"salt", 4, 4096, out, 20) == WCR_ERR_ARGS,
 		"pbkdf2: rejects a salt shorter than 16 bytes (RFC 6070 test case 1 salt)");
-	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, NULL, 16, 1000, out, 32) != 0,
+	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, NULL, 16, 1000, out, 32) == WCR_ERR_ARGS,
 		"pbkdf2: rejects a NULL salt");
-	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, 999, out, 32) != 0,
+	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, 999, out, 32) == WCR_ERR_ARGS,
 		"pbkdf2: rejects fewer than 1000 iterations");
-	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, (unsigned)INT_MAX + 1u, out, 32) != 0,
+	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, (unsigned)INT_MAX + 1u, out, 32) == WCR_ERR_ARGS,
 		"pbkdf2: rejects iterations above INT_MAX");
-	check(wcr_pbkdf2(WCR_HASH_SHA256, NULL, 8, salt16, 16, 1000, out, 32) != 0 &&
-		wcr_pbkdf2(WCR_HASH_SHA256, "password", 0, salt16, 16, 1000, out, 32) != 0,
+	check(wcr_pbkdf2(WCR_HASH_SHA256, NULL, 8, salt16, 16, 1000, out, 32) == WCR_ERR_ARGS &&
+		wcr_pbkdf2(WCR_HASH_SHA256, "password", 0, salt16, 16, 1000, out, 32) == WCR_ERR_ARGS,
 		"pbkdf2: rejects a NULL or empty password");
-	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, 1000, NULL, 32) != 0 &&
-		wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, 1000, out, 0) != 0,
+	check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, 1000, NULL, 32) == WCR_ERR_ARGS &&
+		wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, salt16, 16, 1000, out, 0) == WCR_ERR_ARGS,
 		"pbkdf2: rejects a NULL or empty output");
-	check(wcr_pbkdf2((wcr_hash_alg)99, "password", 8, salt16, 16, 1000, out, 32) != 0,
+	check(wcr_pbkdf2((wcr_hash_alg)99, "password", 8, salt16, 16, 1000, out, 32) == WCR_ERR_ARGS,
 		"pbkdf2: rejects an invalid algorithm");
+
+	/* a rejected call must not write to out: with a wrong out_len that would overflow it */
+	{
+		unsigned char guard[48];
+		memset(guard, 0xAA, sizeof(guard));
+		check(wcr_pbkdf2(WCR_HASH_SHA256, "password", 8, (const unsigned char*)"salt", 4, 1000,
+			guard, 16) == WCR_ERR_ARGS && guard[0] == 0xAA && guard[15] == 0xAA,
+			"pbkdf2: a rejected call leaves out untouched");
+	}
 
 	wcr_secure_wipe(out, sizeof(out));
 	wcr_secure_wipe(out2, sizeof(out2));
