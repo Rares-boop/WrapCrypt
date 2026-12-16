@@ -176,7 +176,7 @@ void test_engine(void) {
 
 	RAND_bytes(key, sizeof(key));
 
-	/* encryption checked by the reference decryptor: 2 modes x 3 MAC hashes x sizes around 64 KB */
+	/* encryption checked by the reference decryptor: 5 modes x 3 MAC hashes x sizes around 64 KB */
 	for (m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
 		all_ok = 1;
 		for (i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
@@ -250,6 +250,10 @@ void test_engine(void) {
 	check(rc == WCR_ERR_NOT_FOUND && !file_exists(ENG_OUT) && !file_exists(ENG_OUT ".tmp"),
 		"engine: a missing input gives WCR_ERR_NOT_FOUND and creates nothing");
 
+	/* output folder does not exist: IO, not EXISTS */
+	rc = wcr_encrypt_file(NULL, key, sizeof(key), ENG_PLAIN, "wc_test_no_such_dir/out.bin");
+	check(rc == WCR_ERR_IO, "engine: an output in a missing folder gives WCR_ERR_IO");
+
 	/* invalid options and arguments are rejected before anything is written */
 	wcr_file_opts_init(&opts); opts.mode = (wcr_aes_mode)(WCR_MODE_PCBC + 1);
 	rc = wcr_encrypt_file(&opts, key, sizeof(key), ENG_PLAIN, ENG_OUT);
@@ -302,7 +306,7 @@ void test_engine(void) {
 	check(wcr_encrypt_file_password(&opts, "pw", ENG_PLAIN, ENG_OUT) == WCR_ERR_ARGS && !file_exists(ENG_OUT),
 		"engine: password iterations below the minimum are rejected");
 	check(wcr_encrypt_file_password(NULL, NULL, ENG_PLAIN, ENG_OUT) == WCR_ERR_ARGS &&
-		wcr_encrypt_file_password(NULL, "", ENG_PLAIN, ENG_OUT) < 0 && !file_exists(ENG_OUT),
+		wcr_encrypt_file_password(NULL, "", ENG_PLAIN, ENG_OUT) == WCR_ERR_ARGS && !file_exists(ENG_OUT),
 		"engine: NULL or empty password is rejected");
 
 
@@ -315,7 +319,7 @@ void test_engine(void) {
 		size_t k, tn;
 		int dec_ok = 1, flip_ok = 1, trunc_ok = 1;
 
-		/* round trip: 2 modes x 3 MAC hashes x sizes around the block, the tag and the 64 KB chunk */
+		/* round trip: 5 modes x 3 MAC hashes x sizes around the block, the tag and the 64 KB chunk */
 		for (m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
 			dec_ok = 1;
 			for (i = 0; i < sizeof(algs) / sizeof(algs[0]); i++) {
@@ -346,7 +350,7 @@ void test_engine(void) {
 			check(dec_ok, msg);
 		}
 
-		/* every single bit flipped, every truncation: always rejected, never any output (CTR and CBC) */
+		/* every single bit flipped, every truncation: always rejected, never any output (all modes) */
 		for (m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
 			flip_ok = 1;
 			trunc_ok = 1;

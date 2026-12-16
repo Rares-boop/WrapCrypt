@@ -7,9 +7,8 @@
 #include <internal/hashutil.h>
 #include <internal/fsutil.h>
 #include <openssl/rand.h>
+#include <errno.h>
 #include <string.h>
-
- /* TODO: wcr_encrypt_file */
 
 void wcr_file_opts_init(wcr_file_opts* opts) {
 	if (!opts) {
@@ -126,18 +125,14 @@ static int encrypt_core(const wcr_file_header* h, const unsigned char* key, size
 		goto cleanup;
 	}
 
-	if (wcr_derive_keys(h->mac_alg, key, key_len, h->salt, k_enc, k_mac) != WCR_OK) {
-		rc = WCR_ERR_CRYPTO;
-		goto cleanup;
-	}
+	rc = wcr_derive_keys(h->mac_alg, key, key_len, h->salt, k_enc, k_mac);
+	if (rc < 0) goto cleanup;
 
-	if (ops->init(&ctx, k_enc, WCR_FILE_KEY_LEN, h->iv, 1) != WCR_OK) {
-		rc = WCR_ERR_CRYPTO;
-		goto cleanup;
-	}
+	rc = ops->init(&ctx, k_enc, WCR_FILE_KEY_LEN, h->iv, 1);
+	if (rc < 0) goto cleanup;
 
 	if ((mac = HMAC_CTX_new()) == NULL) {
-		rc = WCR_ERR_CRYPTO;
+		rc = WCR_ERR_MEMORY;
 		goto cleanup;
 	}
 
@@ -148,7 +143,7 @@ static int encrypt_core(const wcr_file_header* h, const unsigned char* key, size
 
 	f = fopen(in_path, "rb");
 	if (!f) {
-		rc = WCR_ERR_NOT_FOUND;
+		rc = (errno == ENOENT) ? WCR_ERR_NOT_FOUND : WCR_ERR_IO;
 		goto cleanup;
 	}
 	if (setvbuf(f, NULL, _IONBF, 0) != 0) {
@@ -164,15 +159,13 @@ static int encrypt_core(const wcr_file_header* h, const unsigned char* key, size
 
 	fenc = fopen(tmp_path, "wbx");
 	if (!fenc) {
-		rc = WCR_ERR_EXISTS;
+		rc = (errno == EEXIST) ? WCR_ERR_EXISTS : WCR_ERR_IO;
 		goto cleanup;
 	}
 	tmp_created = 1;
 
-	if (wcr_write_header(fenc, mac, h) != WCR_OK) {
-		rc = WCR_ERR_IO;
-		goto cleanup;
-	}
+	rc = wcr_write_header(fenc, mac, h);
+	if (rc < 0) goto cleanup;
 
 	for (;;) {
 		bytes_read = fread(buffer, sizeof(unsigned char), WCR_FILE_CHUNK_SIZE, f);
@@ -189,10 +182,8 @@ static int encrypt_core(const wcr_file_header* h, const unsigned char* key, size
 		}
 
 		if (bytes_read > 0) {
-			if (ops->encrypt(&ctx, buffer, buffer, bytes_read) != WCR_OK) {
-				rc = WCR_ERR_CRYPTO;
-				goto cleanup;
-			}
+			rc = ops->encrypt(&ctx, buffer, buffer, bytes_read);
+			if (rc < 0) goto cleanup;
 
 			if (fwrite(buffer, sizeof(unsigned char), bytes_read, fenc) != bytes_read) {
 				rc = WCR_ERR_IO;
@@ -222,15 +213,8 @@ static int encrypt_core(const wcr_file_header* h, const unsigned char* key, size
 		goto cleanup;
 	}
 
-	if (wcr_flush_to_disk(fenc) != WCR_OK) {
-		rc = WCR_ERR_IO;
-		goto cleanup;
-	}
-
-	if (wcr_commit_file(&fenc, tmp_path, out_path) != WCR_OK) {
-		rc = WCR_ERR_IO;
-		goto cleanup;
-	}
+	rc = wcr_commit_file(&fenc, tmp_path, out_path);
+	if (rc < 0) goto cleanup;
 
 	rc = WCR_OK;
 		 
@@ -326,7 +310,7 @@ int wcr_encrypt_file_password(const wcr_file_opts* opts,
 	wcr_file_header h;
 	unsigned char pkey[WCR_FILE_KEY_LEN];
 
-	if (!password || !in_path || !out_path) {
+	if (!password || password[0] == '\0' || !in_path || !out_path) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
@@ -409,7 +393,7 @@ static int decrypt_core(FILE* fin, const wcr_file_header* h,
 	padding = (ops->flags & WCR_MODE_NEEDS_PADDING) != 0;
 
 	if ((mac = HMAC_CTX_new()) == NULL) {
-		rc = WCR_ERR_CRYPTO;
+		rc = WCR_ERR_MEMORY;
 		goto cleanup;
 	}
 
@@ -431,7 +415,7 @@ static int decrypt_core(FILE* fin, const wcr_file_header* h,
 
 	fdec = fopen(tmp_path, "wbx");
 	if (!fdec) {
-		rc = WCR_ERR_EXISTS;
+		rc = (errno == EEXIST) ? WCR_ERR_EXISTS : WCR_ERR_IO;
 		goto cleanup;
 	}
 
@@ -531,15 +515,8 @@ static int decrypt_core(FILE* fin, const wcr_file_header* h,
 		}
 	}
 
-	rc = wcr_flush_to_disk(fdec);
-	if (rc < 0) {
-		goto cleanup;
-	}
-
 	rc = wcr_commit_file(&fdec, tmp_path, out_path);
-	if (rc < 0) {
-		goto cleanup;
-	}
+	if (rc < 0) goto cleanup;
 
 	rc = WCR_OK;
 
@@ -580,7 +557,7 @@ static int open_encrypted(const char* in_path, FILE** fin,
 
 	*fin = fopen(in_path, "rb");
 	if (!*fin) {
-		rc = WCR_ERR_NOT_FOUND;
+		rc = (errno == ENOENT) ? WCR_ERR_NOT_FOUND : WCR_ERR_IO;
 		goto cleanup;
 	}
 
