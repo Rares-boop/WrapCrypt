@@ -11,53 +11,64 @@ extern "C" {
 #endif
 
 	typedef enum {
-		WCR_HASH_MD5,       /* legacy: broken, NOT for security (checksums/compat only) */
-		WCR_HASH_SHA1,      /* legacy: broken for collisions, compatibility only */
-		WCR_HASH_SHA256,
-		WCR_HASH_SHA384,
-		WCR_HASH_SHA512
+		WCR_HASH_MD5 = 0,      /**< legacy: broken, NOT for security (checksums/compat only) */
+		WCR_HASH_SHA1 = 1,     /* legacy: broken for collisions, compatibility only */
+		WCR_HASH_SHA256 = 2,
+		WCR_HASH_SHA384 = 3,
+		WCR_HASH_SHA512 = 4
+		/* values are stored in WCRF file headers: never renumber, only append */
 	} wcr_hash_alg;
 
 	/**
-	 * Digest size of alg in bytes (16, 20, 32, 48 or 64), or 0 if alg is invalid.
+	 * @brief Digest size of a hash algorithm.
+	 * @param alg  hash algorithm
+	 * @return 16, 20, 32, 48 or 64, or 0 if alg is invalid
 	 */
-	size_t hash_size(wcr_hash_alg alg);
+	size_t wcr_hash_size(wcr_hash_alg alg);
 
 	/**
-	 * Hashes len bytes of data.
-	 *
-	 * @param out  receives hash_size(alg) bytes
-	 * @return 0 on success, -1 on error
+	 * @brief Hashes a buffer.
+	 * @param alg   hash algorithm
+	 * @param data  input; may be NULL only when len is 0
+	 * @param len   input length in bytes
+	 * @param out   receives wcr_hash_size(alg) bytes
+	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO
 	 */
-	WCR_MUST_CHECK int hash_buffer(wcr_hash_alg alg, const unsigned char* data, size_t len,
+	WCR_MUST_CHECK int wcr_hash(wcr_hash_alg alg, const unsigned char* data, size_t len,
 		unsigned char* out);
 
 	/**
-	 * Hashes the contents of a file, read in chunks (works on large files).
-	 *
-	 * @param out  receives hash_size(alg) bytes
-	 * @return 0 on success, -1 on error (invalid alg, file cannot be read)
+	 * @brief Hashes the contents of a file, read in chunks (any size).
+	 * @param alg   hash algorithm
+	 * @param path  file to hash
+	 * @param out   receives wcr_hash_size(alg) bytes
+	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_NOT_FOUND, WCR_ERR_MEMORY, WCR_ERR_IO or WCR_ERR_CRYPTO
 	 */
-	WCR_MUST_CHECK int hash_file(wcr_hash_alg alg, const char* path, unsigned char* out);
+	WCR_MUST_CHECK int wcr_hash_file(wcr_hash_alg alg, const char* path, unsigned char* out);
 
 	/**
-	 * HMAC of len bytes of data with key (RFC 2104).
-	 *
-	 * @param key      must not be NULL, key_len > 0
-	 * @param out      receives hash_size(alg) bytes
-	 * @return 0 on success, -1 on error
+	 * @brief HMAC (RFC 2104) of a buffer.
+	 * @param alg      hash algorithm
+	 * @param key      HMAC key, must not be NULL
+	 * @param key_len  key length in bytes, must be > 0
+	 * @param data     input; may be NULL only when len is 0
+	 * @param len      input length in bytes
+	 * @param out      receives wcr_hash_size(alg) bytes
+	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO
 	 */
-	WCR_MUST_CHECK int hmac(wcr_hash_alg alg, const unsigned char* key, size_t key_len,
+	WCR_MUST_CHECK int wcr_hmac(wcr_hash_alg alg, const unsigned char* key, size_t key_len,
 		const unsigned char* data, size_t len, unsigned char* out);
 
 	/**
-	 * HMAC of the contents of a file, read in chunks (works on large files).
-	 *
-	 * @param key      must not be NULL, key_len > 0
-	 * @param out      receives hash_size(alg) bytes
-	 * @return 0 on success, -1 on error (invalid arguments, file cannot be read)
+	 * @brief HMAC (RFC 2104) of the contents of a file, read in chunks (any size).
+	 * @param alg      hash algorithm
+	 * @param key      HMAC key, must not be NULL
+	 * @param key_len  key length in bytes, must be > 0
+	 * @param path     file to authenticate
+	 * @param out      receives wcr_hash_size(alg) bytes
+	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_NOT_FOUND, WCR_ERR_MEMORY, WCR_ERR_IO or WCR_ERR_CRYPTO
 	 */
-	WCR_MUST_CHECK int hmac_file(wcr_hash_alg alg, const unsigned char* key, size_t key_len,
+	WCR_MUST_CHECK int wcr_hmac_file(wcr_hash_alg alg, const unsigned char* key, size_t key_len,
 		const char* path, unsigned char* out);
 
 #ifdef __cplusplus

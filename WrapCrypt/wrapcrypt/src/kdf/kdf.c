@@ -16,7 +16,7 @@ int wcr_hkdf(wcr_hash_alg alg, const unsigned char* salt, size_t salt_len,
     HMAC_CTX* ctx = NULL;
     unsigned char t[WCR_HASH_MAX_SIZE] = { 0 };
     unsigned char zeros[WCR_HASH_MAX_SIZE] = { 0 };
-    size_t hash_len = hash_size(alg), done = 0, take;
+    size_t hash_len = wcr_hash_size(alg), done = 0, take;
 
     if (!ikm || ikm_len == 0 || (!info && info_len > 0) ||
         (!salt && salt_len > 0) || !out ||
@@ -36,7 +36,7 @@ int wcr_hkdf(wcr_hash_alg alg, const unsigned char* salt, size_t salt_len,
     }
 
     /* Extract step */
-    if (hmac(alg, salt, salt_len, ikm, ikm_len, prk) != 0) {
+    if (wcr_hmac(alg, salt, salt_len, ikm, ikm_len, prk) != 0) {
         fprintf(stderr, "HMAC on prk failed\n");
         goto cleanup;
     }

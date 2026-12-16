@@ -3,8 +3,6 @@
 
 /* Shared declarations for the wrapcrypt smoke test. Include this first in every test file. */
 
-#define _CRT_SECURE_NO_WARNINGS
-
 #include <wrapcrypt/aes.h>
 #include <wrapcrypt/legacy/des.h>
 #include <wrapcrypt/rsa.h>

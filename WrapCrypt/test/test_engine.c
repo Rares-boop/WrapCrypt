@@ -60,7 +60,7 @@ static int eng_ref_decrypt_any(const char* path, const unsigned char* key, size_
 		pos = 13;
 	}
 	hdr = pos + 32;
-	tlen = hash_size((wcr_hash_alg)b[7]);
+	tlen = wcr_hash_size((wcr_hash_alg)b[7]);
 	if (tlen == 0 || n < hdr + tlen) goto done;
 
 	if (password) {
@@ -73,7 +73,7 @@ static int eng_ref_decrypt_any(const char* path, const unsigned char* key, size_
 		(const unsigned char*)info_enc, strlen(info_enc), k_enc, 32) != 0 ||
 		wcr_hkdf((wcr_hash_alg)b[7], b + pos, 16, key, key_len,
 			(const unsigned char*)info_mac, strlen(info_mac), k_mac, 32) != 0 ||
-		hmac((wcr_hash_alg)b[7], k_mac, 32, b, n - tlen, tag) != 0) goto done;
+		wcr_hmac((wcr_hash_alg)b[7], k_mac, 32, b, n - tlen, tag) != 0) goto done;
 
 	if (CRYPTO_memcmp(tag, b + n - tlen, tlen) != 0) { rc = 2; goto done; }
 
@@ -461,7 +461,7 @@ void test_engine(void) {
 				AES_set_encrypt_key(k_enc, 256, &aes);
 				memcpy(forged, b, ENG_HDR);
 				AES_cbc_encrypt(pt, forged + ENG_HDR, sizeof(pt), &aes, iv, AES_ENCRYPT);
-				if (hmac(WCR_HASH_SHA256, k_mac, 32, forged, ENG_HDR + 32, forged + ENG_HDR + 32) != 0) { pad_ok = 0; break; }
+				if (wcr_hmac(WCR_HASH_SHA256, k_mac, 32, forged, ENG_HDR + 32, forged + ENG_HDR + 32) != 0) { pad_ok = 0; break; }
 				f = fopen(ENG_BAD, "wb");
 				if (f) { fwrite(forged, 1, sizeof(forged), f); fclose(f); }
 				remove(ENG_OUT2);

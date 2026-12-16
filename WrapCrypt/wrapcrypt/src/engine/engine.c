@@ -216,8 +216,8 @@ static int encrypt_core(const wcr_file_header* h, const unsigned char* key, size
 		goto cleanup;
 	}
 
-	if (fwrite(tag, sizeof(unsigned char), hash_size(h->mac_alg), fenc) 
-		!= hash_size(h->mac_alg)) {
+	if (fwrite(tag, sizeof(unsigned char), wcr_hash_size(h->mac_alg), fenc) 
+		!= wcr_hash_size(h->mac_alg)) {
 		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
@@ -381,7 +381,7 @@ static int decrypt_core(FILE* fin, const wcr_file_header* h,
 		goto cleanup;
 	}
 
-	tag_len = hash_size(h->mac_alg);
+	tag_len = wcr_hash_size(h->mac_alg);
 
 	probe = fopen(out_path, "rb");
 	if (probe) {
