@@ -31,8 +31,8 @@ int wcr_write_header(FILE* f, HMAC_CTX* mac, const wcr_file_header* header) {
 	memcpy(buffer + pos, header->salt, WCR_FILE_SALT_LEN);
 	pos += WCR_FILE_SALT_LEN;
 
-	memcpy(buffer + pos, header->iv, AES_IV_LEN);
-	pos += AES_IV_LEN;
+	memcpy(buffer + pos, header->iv, WCR_AES_IV_LEN);
+	pos += WCR_AES_IV_LEN;
 
 	if (fwrite(buffer, sizeof(unsigned char), pos, f) != pos) {
 		rc = WCR_ERR_IO;
@@ -119,12 +119,12 @@ int wcr_read_header(FILE* f, wcr_file_header* h,
 	memcpy(h->salt, raw + pos, WCR_FILE_SALT_LEN);
 	pos += WCR_FILE_SALT_LEN;
 
-	if (fread(raw + pos, sizeof(unsigned char), AES_IV_LEN, f) != AES_IV_LEN) {
+	if (fread(raw + pos, sizeof(unsigned char), WCR_AES_IV_LEN, f) != WCR_AES_IV_LEN) {
 		return ferror(f) ? WCR_ERR_IO : WCR_ERR_FORMAT;
 	}
 
-	memcpy(h->iv, raw + pos, AES_IV_LEN);
-	pos += AES_IV_LEN;
+	memcpy(h->iv, raw + pos, WCR_AES_IV_LEN);
+	pos += WCR_AES_IV_LEN;
 
 	*raw_len = pos;
 

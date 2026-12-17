@@ -21,9 +21,6 @@
     <ClCompile Include="wrapcrypt\src\ec\ec.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="wrapcrypt\src\aes\aes.c">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="wrapcrypt\src\legacy\des.c">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -84,6 +81,12 @@
     <ClCompile Include="test\test_engine.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="wrapcrypt\src\legacy\aes.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="wrapcrypt\src\masterkey\masterkey.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h">
@@ -93,9 +96,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\ec.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\aes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\common.h">
@@ -120,6 +120,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="wrapcrypt\include\internal\engine_int.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\aes.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="wrapcrypt\include\wrapcrypt\masterkey.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

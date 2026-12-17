@@ -5,10 +5,10 @@ typedef int (*file_fn)(const AES_KEY*, const char*, const char*);
 
 static int aes_make_keys(int nbytes, AES_KEY* enc, AES_KEY* dec) {
 	/* the caller owns the raw key: on the stack, wiped after the key schedules are built */
-	unsigned char k[AES_256_BYTES];
+	unsigned char k[WCR_AES_256_BYTES];
 	int rc = -1;
 	if (RAND_bytes(k, nbytes) == 1) {
-		rc = set_aes_key(k, (size_t)nbytes, enc, dec);
+		rc = wcr_aes_set_key(k, (size_t)nbytes, enc, dec);
 	}
 	wcr_secure_wipe(k, sizeof(k));
 	return rc;
@@ -25,7 +25,7 @@ static void test_aes_mode(const char* name, file_fn enc_fn, file_fn dec_fn, int 
 	FILE* f;
 
 	if (aes_make_keys(nbytes, &enc, &dec) != 0) {
-		snprintf(msg, sizeof(msg), "AES-%d %s: set_aes_key", nbytes * 8, name);
+		snprintf(msg, sizeof(msg), "AES-%d %s: wcr_aes_set_key", nbytes * 8, name);
 		check(0, msg);
 		return;
 	}
@@ -63,21 +63,21 @@ void test_aes(void) {
 	AES_KEY enc;
 	unsigned char k[20];
 
-	printf("\n== AES ==\n");
-	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_128_BYTES, 0);
-	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_192_BYTES, 0);
-	test_aes_mode("CBC", aes_cbc_encrypt_file, aes_cbc_decrypt_file, AES_256_BYTES, 0);
-	test_aes_mode("PCBC", aes_pcbc_encrypt_file, aes_pcbc_decrypt_file, AES_256_BYTES, 0);
-	test_aes_mode("CFB", aes_cfb_encrypt_file, aes_cfb_decrypt_file, AES_128_BYTES, 1);
-	test_aes_mode("CFB", aes_cfb_encrypt_file, aes_cfb_decrypt_file, AES_256_BYTES, 1);
-	test_aes_mode("OFB", aes_ofb_encrypt_file, aes_ofb_decrypt_file, AES_128_BYTES, 1);
-	test_aes_mode("OFB", aes_ofb_encrypt_file, aes_ofb_decrypt_file, AES_256_BYTES, 1);
-	test_aes_mode("CTR", aes_ctr_encrypt_file, aes_ctr_decrypt_file, AES_128_BYTES, 1);
-	test_aes_mode("CTR", aes_ctr_encrypt_file, aes_ctr_decrypt_file, AES_256_BYTES, 1);
+	printf("\n== AES (legacy) ==\n");
+	test_aes_mode("CBC", wcr_aes_cbc_encrypt_file, wcr_aes_cbc_decrypt_file, WCR_AES_128_BYTES, 0);
+	test_aes_mode("CBC", wcr_aes_cbc_encrypt_file, wcr_aes_cbc_decrypt_file, WCR_AES_192_BYTES, 0);
+	test_aes_mode("CBC", wcr_aes_cbc_encrypt_file, wcr_aes_cbc_decrypt_file, WCR_AES_256_BYTES, 0);
+	test_aes_mode("PCBC", wcr_aes_pcbc_encrypt_file, wcr_aes_pcbc_decrypt_file, WCR_AES_256_BYTES, 0);
+	test_aes_mode("CFB", wcr_aes_cfb_encrypt_file, wcr_aes_cfb_decrypt_file, WCR_AES_128_BYTES, 1);
+	test_aes_mode("CFB", wcr_aes_cfb_encrypt_file, wcr_aes_cfb_decrypt_file, WCR_AES_256_BYTES, 1);
+	test_aes_mode("OFB", wcr_aes_ofb_encrypt_file, wcr_aes_ofb_decrypt_file, WCR_AES_128_BYTES, 1);
+	test_aes_mode("OFB", wcr_aes_ofb_encrypt_file, wcr_aes_ofb_decrypt_file, WCR_AES_256_BYTES, 1);
+	test_aes_mode("CTR", wcr_aes_ctr_encrypt_file, wcr_aes_ctr_decrypt_file, WCR_AES_128_BYTES, 1);
+	test_aes_mode("CTR", wcr_aes_ctr_encrypt_file, wcr_aes_ctr_decrypt_file, WCR_AES_256_BYTES, 1);
 
 	/* invalid key length must fail */
 	RAND_bytes(k, sizeof(k));
-	check(set_aes_key(k, sizeof(k), &enc, NULL) != 0, "AES: rejects a 20-byte key");
-	check(set_aes_key(NULL, AES_128_BYTES, &enc, NULL) != 0, "AES: rejects a NULL key");
+	check(wcr_aes_set_key(k, sizeof(k), &enc, NULL) != 0, "AES: rejects a 20-byte key");
+	check(wcr_aes_set_key(NULL, WCR_AES_128_BYTES, &enc, NULL) != 0, "AES: rejects a NULL key");
 	wcr_secure_wipe(k, sizeof(k));
 }

@@ -12,6 +12,11 @@
 #define WCR_MUST_CHECK
 #endif
 
+#define WCR_AES_IV_LEN    16
+#define WCR_AES_128_BYTES 16
+#define WCR_AES_192_BYTES 24
+#define WCR_AES_256_BYTES 32
+
 #ifdef  __cplusplus
 extern "C" {
 #endif

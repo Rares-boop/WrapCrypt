@@ -31,8 +31,8 @@ int wcr_derive_keys(wcr_hash_alg alg, const unsigned char* master, size_t master
 	unsigned char k_mac[WCR_FILE_KEY_LEN]) {
 	int rc;
 
-	if (!master || (master_len != AES_128_BYTES &&
-		master_len != AES_192_BYTES && master_len != AES_256_BYTES)) {
+	if (!master || (master_len != WCR_AES_128_BYTES &&
+		master_len != WCR_AES_192_BYTES && master_len != WCR_AES_256_BYTES)) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}

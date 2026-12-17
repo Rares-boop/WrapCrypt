@@ -24,8 +24,8 @@ int wcr_ctr_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
 	int rc;
 	(void)enc;   /* CTR uses the encrypt key schedule in both directions */
 
-	if (!ctx || !key || (key_len != AES_128_BYTES && key_len != AES_192_BYTES &&
-		key_len != AES_256_BYTES) || !iv) {
+	if (!ctx || !key || (key_len != WCR_AES_128_BYTES && key_len != WCR_AES_192_BYTES &&
+		key_len != WCR_AES_256_BYTES) || !iv) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
@@ -37,7 +37,7 @@ int wcr_ctr_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
 		goto cleanup;
 	}
 
-	memcpy(ctx->iv, iv, AES_IV_LEN);
+	memcpy(ctx->iv, iv, WCR_AES_IV_LEN);
 
 	rc = WCR_OK;
 
@@ -101,8 +101,8 @@ int wcr_cbc_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
 	const unsigned char* iv, int enc) {
 	int rc;
 
-	if (!ctx || !key || (key_len != AES_128_BYTES && key_len != AES_192_BYTES &&
-		key_len != AES_256_BYTES) || !iv) {
+	if (!ctx || !key || (key_len != WCR_AES_128_BYTES && key_len != WCR_AES_192_BYTES &&
+		key_len != WCR_AES_256_BYTES) || !iv) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
@@ -122,7 +122,7 @@ int wcr_cbc_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
 		}
 	}
 
-	memcpy(ctx->iv, iv, AES_IV_LEN);
+	memcpy(ctx->iv, iv, WCR_AES_IV_LEN);
 
 	rc = WCR_OK;
 
@@ -205,8 +205,8 @@ int wcr_ofb_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
 	int rc;
 	(void)enc;
 
-	if (!ctx || !key || (key_len != AES_128_BYTES && key_len != AES_192_BYTES &&
-		key_len != AES_256_BYTES) || !iv) {
+	if (!ctx || !key || (key_len != WCR_AES_128_BYTES && key_len != WCR_AES_192_BYTES &&
+		key_len != WCR_AES_256_BYTES) || !iv) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
@@ -218,7 +218,7 @@ int wcr_ofb_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
 		goto cleanup;
 	}
 
-	memcpy(ctx->iv, iv, AES_IV_LEN);
+	memcpy(ctx->iv, iv, WCR_AES_IV_LEN);
 
 	rc = WCR_OK;
 
@@ -262,8 +262,8 @@ int wcr_cfb_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
 	int rc;
 	(void)enc;   /* CFB uses the encrypt key schedule in both directions */
 
-	if (!ctx || !key || (key_len != AES_128_BYTES && key_len != AES_192_BYTES &&
-		key_len != AES_256_BYTES) || !iv) {
+	if (!ctx || !key || (key_len != WCR_AES_128_BYTES && key_len != WCR_AES_192_BYTES &&
+		key_len != WCR_AES_256_BYTES) || !iv) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
@@ -275,7 +275,7 @@ int wcr_cfb_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
 		goto cleanup;
 	}
 
-	memcpy(ctx->iv, iv, AES_IV_LEN);
+	memcpy(ctx->iv, iv, WCR_AES_IV_LEN);
 
 	rc = WCR_OK;
 
@@ -345,8 +345,8 @@ int wcr_pcbc_init(wcr_mode_ctx* ctx, const unsigned char* key, size_t key_len,
 	const unsigned char* iv, int enc) {
 	int rc;
 
-	if (!ctx || !key || (key_len != AES_128_BYTES && key_len != AES_192_BYTES &&
-		key_len != AES_256_BYTES) || !iv) {
+	if (!ctx || !key || (key_len != WCR_AES_128_BYTES && key_len != WCR_AES_192_BYTES &&
+		key_len != WCR_AES_256_BYTES) || !iv) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}

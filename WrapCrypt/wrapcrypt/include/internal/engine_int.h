@@ -9,7 +9,7 @@
 #include <openssl/aes.h>
 #include <openssl/hmac.h>
 #include <wrapcrypt/engine.h>
-#include <wrapcrypt/aes.h>
+#include <wrapcrypt/common.h>
 #include <wrapcrypt/hash.h>
 
 /*
@@ -43,7 +43,7 @@
 #define WCR_FILE_ITER_LEN           4
 #define WCR_FILE_BYTE_FIELDS        5       /* version, cipher, mode, mac_alg, key_type */
 #define WCR_FILE_HEADER_MAX         (WCR_FILE_MAGIC_LEN + WCR_FILE_BYTE_FIELDS + \
-                                     WCR_FILE_ITER_LEN + WCR_FILE_SALT_LEN + AES_IV_LEN)
+                                     WCR_FILE_ITER_LEN + WCR_FILE_SALT_LEN + WCR_AES_IV_LEN)
 
  /* Defaults for wcr_file_opts_init */
 #define WCR_FILE_DEFAULT_HASH       WCR_HASH_SHA256
@@ -69,7 +69,7 @@ typedef struct wcr_file_header {
 	wcr_key_type  key_type;
 	unsigned int  iterations;                 /* only when key_type == PASSWORD */
 	unsigned char salt[WCR_FILE_SALT_LEN];
-	unsigned char iv[AES_IV_LEN];
+	unsigned char iv[WCR_AES_IV_LEN];
 } wcr_file_header;
 
 /*
@@ -79,7 +79,7 @@ typedef struct wcr_file_header {
  */
 typedef struct wcr_mode_ctx {
 	AES_KEY key;                        /* expanded AES key */
-	unsigned char iv[AES_IV_LEN];       /* CTR: starting counter, never modified;
+	unsigned char iv[WCR_AES_IV_LEN];       /* CTR: starting counter, never modified;
 										   chained modes: previous block */
 	unsigned long long block;           /* CTR: index of the next keystream block */
 	unsigned char ks[AES_BLOCK_SIZE];   /* stream modes: current keystream block */

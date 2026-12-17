@@ -3,11 +3,12 @@
 
 /* Shared declarations for the wrapcrypt smoke test. Include this first in every test file. */
 
-#include <wrapcrypt/aes.h>
+#include <wrapcrypt/legacy/aes.h>
 #include <wrapcrypt/legacy/des.h>
 #include <wrapcrypt/rsa.h>
 #include <wrapcrypt/ec.h>
 #include <wrapcrypt/common.h>
+#include <wrapcrypt/masterkey.h>
 #include <wrapcrypt/hash.h>
 #include <wrapcrypt/kdf.h>
 

@@ -277,7 +277,7 @@ static int prepare_header(const wcr_file_opts* opts, wcr_key_type key_type, wcr_
 		return WCR_ERR_CRYPTO;
 	}
 
-	if (RAND_bytes(h->iv, AES_IV_LEN) != 1) {
+	if (RAND_bytes(h->iv, WCR_AES_IV_LEN) != 1) {
 		return WCR_ERR_CRYPTO;
 	}
 
@@ -291,8 +291,8 @@ int wcr_encrypt_file(const wcr_file_opts* opts,
 	int rc;
 	wcr_file_header h;
 
-	if (!key || (key_len != AES_128_BYTES && key_len != AES_192_BYTES &&
-		key_len != AES_256_BYTES) || !in_path || !out_path) {
+	if (!key || (key_len != WCR_AES_128_BYTES && key_len != WCR_AES_192_BYTES &&
+		key_len != WCR_AES_256_BYTES) || !in_path || !out_path) {
 		return WCR_ERR_ARGS;
 	}
 
@@ -591,8 +591,8 @@ int wcr_decrypt_file(const unsigned char* key, size_t key_len,
 	unsigned char raw[WCR_FILE_HEADER_MAX];
 	size_t raw_len = 0;
 
-	if (!key || (key_len != AES_128_BYTES && key_len != AES_192_BYTES &&
-		key_len != AES_256_BYTES) || !in_path || !out_path) {
+	if (!key || (key_len != WCR_AES_128_BYTES && key_len != WCR_AES_192_BYTES &&
+		key_len != WCR_AES_256_BYTES) || !in_path || !out_path) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
