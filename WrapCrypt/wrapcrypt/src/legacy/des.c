@@ -4,6 +4,10 @@
 #include <errno.h>
 #include <openssl/rand.h>
 #include <string.h>
+#include <internal/fsutil.h>
+#include <stdint.h>
+
+#define IOBUF_SIZE 4096
 
 int wcr_des_set_key(DES_cblock* key, DES_key_schedule* schedule) {
 	int rc;
@@ -46,7 +50,7 @@ int wcr_des_cbc_encrypt_file(const DES_key_schedule* schedule, const char* in_pa
 	unsigned char iv[WCR_DES_IV_SIZE];
 	unsigned int bytes_read = 0;
 	unsigned char bytes_filled = 0;
-	unsigned char iobuf[4096];
+	unsigned char iobuf[IOBUF_SIZE];
 
 	if (!schedule || !in_path || !out_path) {
 		rc = WCR_ERR_ARGS;
@@ -147,12 +151,11 @@ int wcr_des_cbc_decrypt_file(const DES_key_schedule* schedule, const char* in_pa
 	unsigned char previous_block[WCR_DES_BLOCK_SIZE];
 	unsigned char iv[WCR_DES_IV_SIZE];
 	unsigned int bytes_file_read = 0;
-	unsigned long file_size = 0;
-	long fsize = 0;
-	unsigned long no_des_blocks = 0;
-	unsigned long block_counter = 0;
+	uint64_t file_size = 0;
+	uint64_t no_des_blocks = 0;
+	uint64_t block_counter = 0;
 	unsigned char pad = 0;
-	unsigned char iobuf[4096];
+	unsigned char iobuf[IOBUF_SIZE];
 
 	if (!schedule || !in_path || !out_path) {
 		rc = WCR_ERR_ARGS;
@@ -175,18 +178,8 @@ int wcr_des_cbc_decrypt_file(const DES_key_schedule* schedule, const char* in_pa
 		goto cleanup;
 	}
 
-	if (fseek(fenc, 0, SEEK_END) != 0) {
-		rc = WCR_ERR_IO;
-		goto cleanup;
-	}
-
-	fsize = ftell(fenc);
-	if (fsize < 0) {
-		rc = WCR_ERR_IO;
-		goto cleanup;
-	}
-
-	file_size = (unsigned long)fsize;
+	rc = wcr_file_size(fenc, &file_size);
+	if (rc < 0) goto cleanup;
 
 	if (file_size < WCR_DES_IV_SIZE + WCR_DES_BLOCK_SIZE ||
 		(file_size - WCR_DES_IV_SIZE) % WCR_DES_BLOCK_SIZE != 0) {
@@ -194,22 +187,17 @@ int wcr_des_cbc_decrypt_file(const DES_key_schedule* schedule, const char* in_pa
 		goto cleanup;
 	}
 
-	no_des_blocks = (unsigned long)((file_size - WCR_DES_IV_SIZE) / WCR_DES_BLOCK_SIZE);
-
-	if (fseek(fenc, 0, SEEK_SET) != 0) {
-		rc = WCR_ERR_IO;
-		goto cleanup;
-	}
+	no_des_blocks = (file_size - WCR_DES_IV_SIZE) / WCR_DES_BLOCK_SIZE;
 
 	if (fread(iv, sizeof(unsigned char), WCR_DES_IV_SIZE, fenc) != WCR_DES_IV_SIZE) {
-		rc = WCR_ERR_IO;
+		rc = ferror(fenc) ? WCR_ERR_IO : WCR_ERR_FORMAT;
 		goto cleanup;
 	}
 
 	memcpy(previous_block, iv, WCR_DES_IV_SIZE);
 	while (block_counter < no_des_blocks - 1) {
 		if (fread(ciphertext_block, sizeof(unsigned char), WCR_DES_BLOCK_SIZE, fenc) != WCR_DES_BLOCK_SIZE) {
-			rc = WCR_ERR_IO;
+			rc = ferror(fenc) ? WCR_ERR_IO : WCR_ERR_FORMAT;
 			goto cleanup;
 		}
 
@@ -231,7 +219,7 @@ int wcr_des_cbc_decrypt_file(const DES_key_schedule* schedule, const char* in_pa
 
 	if ((bytes_file_read = fread(ciphertext_block, sizeof(unsigned char),
 		WCR_DES_BLOCK_SIZE, fenc)) != WCR_DES_BLOCK_SIZE) {
-		rc = WCR_ERR_IO;
+		rc = ferror(fenc) ? WCR_ERR_IO : WCR_ERR_FORMAT;
 		goto cleanup;
 	}
 
@@ -254,7 +242,8 @@ int wcr_des_cbc_decrypt_file(const DES_key_schedule* schedule, const char* in_pa
 		}
 	}
 
-	if (fwrite(restored_block, sizeof(unsigned char), WCR_DES_BLOCK_SIZE - pad, fdec) != WCR_DES_BLOCK_SIZE - pad) {
+	if (fwrite(restored_block, sizeof(unsigned char), (size_t) (WCR_DES_BLOCK_SIZE - pad),
+		fdec) != (size_t) (WCR_DES_BLOCK_SIZE - pad)) {
 		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
@@ -275,8 +264,8 @@ cleanup:
 
 		if (rc != WCR_OK) remove(out_path);
 	}
-	wcr_secure_wipe(iobuf, sizeof(iobuf));
 
+	wcr_secure_wipe(iobuf, sizeof(iobuf));
 	wcr_secure_wipe(restored_block, WCR_DES_BLOCK_SIZE);
 
 	return rc;

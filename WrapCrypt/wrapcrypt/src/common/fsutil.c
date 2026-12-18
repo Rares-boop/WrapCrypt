@@ -216,3 +216,28 @@ char* wcr_tmp_path(const char* path) {
 
 	return tmp;
 }
+
+int wcr_file_size(FILE* fp, uint64_t* size) {
+#ifdef _WIN32
+	__int64 pos;
+#else
+	off_t pos;
+#endif
+
+	if (!fp || !size) return WCR_ERR_ARGS;
+
+#ifdef _WIN32
+	if (_fseeki64(fp, 0, SEEK_END) != 0) return WCR_ERR_IO;
+	pos = _ftelli64(fp);
+	if (pos < 0) return WCR_ERR_IO;
+	if (_fseeki64(fp, 0, SEEK_SET) != 0) return WCR_ERR_IO;
+#else
+	if (fseeko(fp, 0, SEEK_END) != 0) return WCR_ERR_IO;
+	pos = ftello(fp);
+	if (pos < 0) return WCR_ERR_IO;
+	if (fseeko(fp, 0, SEEK_SET) != 0) return WCR_ERR_IO;
+#endif
+
+	* size = (uint64_t)pos;
+	return WCR_OK;
+}

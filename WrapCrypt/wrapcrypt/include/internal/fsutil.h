@@ -4,6 +4,7 @@
 /* Internal to wrapcrypt: not installed, not part of the public API. */
 
 #include <stdio.h>
+#include <stdint.h>
 
 #define WCR_NAME_MAX 64
 
@@ -39,6 +40,10 @@ extern "C" {
 
 	/* Returns a heap copy of path + ".tmp". Caller frees. NULL on error. */
 	char* wcr_tmp_path(const char* path);
+
+	/* Returns the size of fp in *size and seeks back to the start.
+	   Works past 2 GiB. Returns WCR_OK, WCR_ERR_ARGS or WCR_ERR_IO. */
+	int wcr_file_size(FILE* fp, uint64_t* size);
 
 #ifdef __cplusplus
 }
