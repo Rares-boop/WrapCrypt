@@ -34,7 +34,6 @@ void wcr_free_string(char** str) {
 const char* wcr_strerror(int code) {
 	switch (code) {
 	case WCR_OK:            return "success";
-	case WCR_CREATED:       return "success (key created)";
 	case WCR_ERR_ARGS:      return "invalid arguments";
 	case WCR_ERR_MEMORY:    return "out of memory";
 	case WCR_ERR_IO:        return "I/O error";

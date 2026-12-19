@@ -1,8 +1,17 @@
+/**
+ * @file common.h
+ * @brief Shared definitions for wrapcrypt: return codes, secure wiping and helpers.
+ */
+
 #ifndef WRAPCRYPT_COMMON_H
 #define WRAPCRYPT_COMMON_H
 
 #include <stddef.h>
 
+ /**
+  * @def WCR_MUST_CHECK
+  * @brief Marks a function whose return value must not be ignored.
+  */
 #if defined(_MSC_VER)
 #include <sal.h>
 #define WCR_MUST_CHECK _Check_return_
@@ -12,63 +21,64 @@
 #define WCR_MUST_CHECK
 #endif
 
-#define WCR_AES_IV_LEN    16
-#define WCR_AES_128_BYTES 16
-#define WCR_AES_192_BYTES 24
-#define WCR_AES_256_BYTES 32
+#define WCR_AES_IV_LEN    16  /**< AES IV / block length in bytes. */
+#define WCR_AES_128_BYTES 16  /**< AES-128 key length in bytes. */
+#define WCR_AES_192_BYTES 24  /**< AES-192 key length in bytes. */
+#define WCR_AES_256_BYTES 32  /**< AES-256 key length in bytes. */
 
 #ifdef  __cplusplus
 extern "C" {
 #endif
 
-	/*
-	 * Return codes. Functions return int with one of these values:
-	 *   0         success
-	 *   > 0       success with extra information
-	 *   < 0       error
-	 * Values are part of the ABI: never renumber, only append new codes.
+	/**
+	 * @brief Return codes used by every wrapcrypt function.
+	 *
+	 * Functions return @c int holding one of these values:
+	 * @c 0 on success, a negative value on error.
+	 * Check errors with @c rc < 0.
+	 *
+	 * @note Values are part of the ABI: never renumber, only append new codes.
 	 */
 	typedef enum {
-		WCR_CREATED = 1,   /* success: the key did not exist and was created */
-		WCR_OK = 0,
-		WCR_ERR_ARGS = -1,
-		WCR_ERR_MEMORY = -2,
-		WCR_ERR_IO = -3,
-		WCR_ERR_NOT_FOUND = -4,
-		WCR_ERR_EXISTS = -5,
-		WCR_ERR_FORMAT = -6,
-		WCR_ERR_AUTH = -7,
-		WCR_ERR_CRYPTO = -8
+		WCR_OK = 0,            /**< Success. */
+		WCR_ERR_ARGS = -1,     /**< Invalid argument (NULL pointer, bad length, bad name). */
+		WCR_ERR_MEMORY = -2,   /**< Memory allocation failed. */
+		WCR_ERR_IO = -3,       /**< File read, write, flush or rename failed. */
+		WCR_ERR_NOT_FOUND = -4,/**< Input file or key does not exist. */
+		WCR_ERR_EXISTS = -5,   /**< Output file or key already exists. */
+		WCR_ERR_FORMAT = -6,   /**< Input is truncated, malformed or has invalid padding. */
+		WCR_ERR_AUTH = -7,     /**< Authentication failed (wrong key/password, bad tag or signature). */
+		WCR_ERR_CRYPTO = -8    /**< OpenSSL operation failed. */
 	} wcr_err;
 
-	/* Result of loading a keypair from a folder (shared by RSA and ECDSA). */
-	/* Deprecated: replaced by wcr_err (WCR_OK / WCR_CREATED / WCR_ERR_*).
-	Kept until the RSA and ECDSA keystores are migrated. */
-	typedef enum {
-		WCR_KEY_OK,        /* existing key loaded and validated */
-		WCR_KEY_MISSING,   /* no key file in the folder */
-		WCR_KEY_ERROR,     /* any failure */
-		WCR_KEY_CREATED    /* no key existed, a new one was generated and saved */
-	} wcr_key_status;
-
-	/* Zeroes len bytes in a way the compiler cannot optimize away. */
+	/**
+	 * @brief Zeroes a buffer in a way the compiler cannot optimize away.
+	 *
+	 * @param buf Buffer to wipe. NULL is ignored.
+	 * @param len Number of bytes to wipe.
+	 */
 	void wcr_secure_wipe(void* buf, size_t len);
 
-	/* Wipes a heap string (strlen + 1), frees it and sets the pointer to NULL. */
+	/**
+	 * @brief Wipes a heap string, frees it and sets the pointer to NULL.
+	 *
+	 * Wipes @c strlen(*str) + 1 bytes before freeing.
+	 *
+	 * @param str Address of the string pointer. NULL or *str == NULL is ignored.
+	 */
 	void wcr_free_string(char** str);
 
-	/*
-	 * Returns a short static English description of a wrapcrypt return code.
-	 * Never returns NULL; unknown codes give "unknown error".
-	 * The string must not be freed or modified.
+	/**
+	 * @brief Returns a short English description of a wrapcrypt return code.
+	 *
+	 * @param code A ::wcr_err value.
+	 * @return A static string; never NULL. Unknown codes give "unknown error".
+	 *         The string must not be freed or modified.
 	 */
 	const char* wcr_strerror(int code);
 
 #ifdef __cplusplus
 }
-#endif // ! __cplusplus
+#endif
 
-
-#endif // !WRAPCRYPT_COMMON_H
-
-
+#endif /* WRAPCRYPT_COMMON_H */

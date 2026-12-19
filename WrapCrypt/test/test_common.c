@@ -3,7 +3,7 @@
 
 void test_common(void) {
 	static const int codes[] = {
-		WCR_OK, WCR_CREATED, WCR_ERR_ARGS, WCR_ERR_MEMORY, WCR_ERR_IO, WCR_ERR_NOT_FOUND,
+		WCR_OK, WCR_ERR_ARGS, WCR_ERR_MEMORY, WCR_ERR_IO, WCR_ERR_NOT_FOUND,
 		WCR_ERR_EXISTS, WCR_ERR_FORMAT, WCR_ERR_AUTH, WCR_ERR_CRYPTO
 	};
 	const char* unknown = wcr_strerror(-1000);
@@ -16,6 +16,8 @@ void test_common(void) {
 		"strerror: unknown code gives \"unknown error\"");
 	check(wcr_strerror(1000) != NULL && strcmp(wcr_strerror(1000), "unknown error") == 0,
 		"strerror: unknown positive code gives \"unknown error\"");
+	check(strcmp(wcr_strerror(1), "unknown error") == 0,
+		"strerror: 1 is no longer a known code");
 
 	/* every known code has its own non-empty message, distinct from the others */
 	for (i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
@@ -26,6 +28,6 @@ void test_common(void) {
 	}
 	check(ok, "strerror: every known code has a distinct message");
 
-	check(WCR_OK == 0 && WCR_CREATED > 0 && WCR_ERR_ARGS < 0 && WCR_ERR_CRYPTO < 0,
-		"codes: 0 is success, positive is success with info, negative is error");
+	check(WCR_OK == 0 && WCR_ERR_ARGS < 0 && WCR_ERR_CRYPTO < 0,
+		"codes: 0 is success, negative is error");
 }
