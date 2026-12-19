@@ -1,6 +1,8 @@
 #include <wrapcrypt/rsa.h>
 #include <wrapcrypt/common.h>
 #include <internal/fsutil.h>
+#include <wrapcrypt/hash.h>
+#include <internal/hashutil.h>
 #include <openssl/pem.h>
 #include <openssl/bn.h>
 #include <openssl/evp.h>
@@ -273,6 +275,103 @@ cleanup:
 
 	RSA_free(rsa_keypair);
 	rsa_keypair = NULL;
+
+	return rc;
+}
+
+size_t wcr_rsa_size(const RSA* key) {
+	const BIGNUM* n = NULL;
+
+	if (!key) {
+		return 0;
+	}
+
+	RSA_get0_key(key, &n, NULL, NULL);
+	if (!n) {
+		return 0;
+	}
+
+	return (size_t)RSA_size(key);
+}
+
+int wcr_rsa_sign(RSA* key, wcr_hash_alg alg, const unsigned char* data,
+	size_t len, unsigned char* sig, size_t* sig_len) {
+	int rc;
+	EVP_PKEY* rsa_evp = NULL;
+	EVP_PKEY_CTX* ctx = NULL;
+	const EVP_MD* md = NULL;
+	int wipe_out = 0;
+	size_t sig_cap = 0;
+
+	if (!key || !data || !sig || !sig_len ||
+		wcr_hash_size(alg) == 0 || len != wcr_hash_size(alg) ||
+		*sig_len < wcr_rsa_size(key)) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	sig_cap = *sig_len;
+	wipe_out = 1;
+
+	rsa_evp = EVP_PKEY_new();
+
+	if (!rsa_evp) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (!EVP_PKEY_set1_RSA(rsa_evp, key)) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	md = wcr_md_for(alg);
+	if (!md) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	ctx = EVP_PKEY_CTX_new(rsa_evp, NULL);
+	if (!ctx) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_sign_init(ctx) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_PSS_PADDING) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_signature_md(ctx, md) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_pss_saltlen(ctx, RSA_PSS_SALTLEN_DIGEST) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_sign(ctx, sig, sig_len, data, len) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	rc = WCR_OK;
+
+cleanup:
+	EVP_PKEY_free(rsa_evp);
+	EVP_PKEY_CTX_free(ctx);
+
+	if (rc != WCR_OK && wipe_out) {
+		wcr_secure_wipe(sig, sig_cap);
+		*sig_len = 0;
+	}
 
 	return rc;
 }
