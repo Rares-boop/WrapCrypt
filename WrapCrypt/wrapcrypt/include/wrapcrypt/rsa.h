@@ -53,11 +53,45 @@ extern "C" {
 	WCR_MUST_CHECK int wcr_rsa_decrypt(RSA* key, const unsigned char* in, size_t in_len,
 		unsigned char* out, size_t* out_len);
 
-	/* Signs data (hashed internally with alg) with the private key. */
+	/**
+	 * @brief Signs a precomputed hash with RSA-PSS.
+	 *
+	 * Uses PSS padding with MGF1 and salt length equal to the digest length.
+	 *
+	 * @param key     RSA private key.
+	 * @param alg     Hash algorithm used to compute @p data.
+	 * @param data    The hash to sign.
+	 * @param len     Length of @p data; must equal wcr_hash_size(@p alg).
+	 * @param sig     Output buffer for the signature.
+	 * @param sig_len In: capacity of @p sig, at least wcr_rsa_size(@p key).
+	 *                Out: number of bytes written.
+	 *
+	 * @return WCR_OK on success,
+	 *         WCR_ERR_ARGS on bad arguments or a too small buffer,
+	 *         WCR_ERR_MEMORY or WCR_ERR_CRYPTO on failure (e.g. public-only key).
+	 *         On failure after argument checks, @p sig is wiped and *@p sig_len is 0.
+	 */
 	WCR_MUST_CHECK int wcr_rsa_sign(RSA* key, wcr_hash_alg alg, const unsigned char* data,
 		size_t len, unsigned char* sig, size_t* sig_len);
 
-	/* Verifies a signature. Returns WCR_OK or WCR_ERR_AUTH. */
+	/**
+	 * @brief Verifies an RSA-PSS signature over a precomputed hash.
+	 *
+	 * Uses PSS padding with MGF1 and salt length equal to the digest length,
+	 * matching wcr_rsa_sign().
+	 *
+	 * @param key     RSA key; a public-only key is enough.
+	 * @param alg     Hash algorithm used to compute @p data.
+	 * @param data    The hash that was signed.
+	 * @param len     Length of @p data; must equal wcr_hash_size(@p alg).
+	 * @param sig     Signature to check.
+	 * @param sig_len Length of @p sig in bytes.
+	 *
+	 * @return WCR_OK if the signature is valid,
+	 *         WCR_ERR_AUTH if it is invalid or has the wrong length,
+	 *         WCR_ERR_ARGS on bad arguments,
+	 *         WCR_ERR_MEMORY or WCR_ERR_CRYPTO on internal failure.
+	 */
 	WCR_MUST_CHECK int wcr_rsa_verify(RSA* key, wcr_hash_alg alg, const unsigned char* data,
 		size_t len, const unsigned char* sig, size_t sig_len);
 

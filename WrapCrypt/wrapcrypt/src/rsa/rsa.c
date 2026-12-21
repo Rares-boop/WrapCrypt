@@ -376,4 +376,84 @@ cleanup:
 	return rc;
 }
 
+int wcr_rsa_verify(RSA* key, wcr_hash_alg alg, const unsigned char* data,
+	size_t len, const unsigned char* sig, size_t sig_len) {
+	int rc;
+	int verify_rc;
+	EVP_PKEY* rsa_evp = NULL;
+	EVP_PKEY_CTX* ctx = NULL;
+	const EVP_MD* md = NULL;
+
+	if (!key || !data || !sig ||
+		wcr_hash_size(alg) == 0 || len != wcr_hash_size(alg)) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	if (sig_len != wcr_rsa_size(key)) {
+		rc = WCR_ERR_AUTH;
+		goto cleanup;
+	}
+
+	rsa_evp = EVP_PKEY_new();
+	if (!rsa_evp) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (!EVP_PKEY_set1_RSA(rsa_evp, key)) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	md = wcr_md_for(alg);
+	if (!md) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	ctx = EVP_PKEY_CTX_new(rsa_evp, NULL);
+	if (!ctx) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_verify_init(ctx) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_PSS_PADDING) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_signature_md(ctx, md) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_pss_saltlen(ctx, RSA_PSS_SALTLEN_DIGEST) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	verify_rc = EVP_PKEY_verify(ctx, sig, sig_len, data, len);
+	if (verify_rc == 0) {
+		rc = WCR_ERR_AUTH;
+		goto cleanup;
+	}
+	else if (verify_rc < 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	rc = WCR_OK;
+
+cleanup:
+	EVP_PKEY_free(rsa_evp);
+	EVP_PKEY_CTX_free(ctx);
+
+	return rc;
+}
 

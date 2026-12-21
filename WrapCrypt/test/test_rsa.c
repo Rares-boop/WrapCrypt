@@ -1,7 +1,9 @@
-/* wrapcrypt smoke test: RSA keystore (wcr_rsa_create / wcr_rsa_load). */
+/* wrapcrypt smoke test: RSA keystore (create / load) and RSA-PSS sign / verify. */
 #include "test_util.h"
 
 #include <wrapcrypt/ec.h>
+#include <wrapcrypt/hash.h>
+#include <openssl/err.h>
 #include <openssl/pem.h>
 #include <openssl/bn.h>
 #include <openssl/obj_mac.h>
@@ -59,6 +61,117 @@ static int write_small_key(const char* path, const char* password) {
 	BN_free(e);
 	RSA_free(rsa);
 	return ok ? 0 : -1;
+}
+
+/* Sign/verify tests with a loaded private key: size, PSS sign/verify, tampering, error codes. */
+static void test_rsa_sign_verify(RSA* priv) {
+	static const unsigned char msg[] = "mesaj de semnat";
+	unsigned char h256[32], h512[64];
+	unsigned char sig[1024];
+	unsigned char sig2[1024];
+	size_t sig_len, sig2_len, i;
+	size_t n = wcr_rsa_size(priv);
+	RSA* pub = NULL;
+	RSA* empty = NULL;
+	int all_zero;
+
+	/* ---------- wcr_rsa_size ---------- */
+	check(wcr_rsa_size(NULL) == 0, "RSA size: NULL -> 0");
+	empty = RSA_new();
+	check(empty && wcr_rsa_size(empty) == 0, "RSA size: empty RSA_new() key -> 0");
+	RSA_free(empty);
+	check(n == (size_t)RSA_bits(priv) / 8, "RSA size: modulus size in bytes (3072 bits -> 384)");
+
+	check(wcr_hash(WCR_HASH_SHA256, msg, sizeof(msg) - 1, h256) == WCR_OK &&
+		wcr_hash(WCR_HASH_SHA512, msg, sizeof(msg) - 1, h512) == WCR_OK,
+		"RSA sign: hashes of the test message computed");
+
+	pub = RSAPublicKey_dup(priv);
+	check(pub != NULL, "RSA sign: public-only copy of the key");
+
+	/* ---------- sign: argument checks ---------- */
+	sig_len = sizeof(sig);
+	check(wcr_rsa_sign(NULL, WCR_HASH_SHA256, h256, 32, sig, &sig_len) == WCR_ERR_ARGS, "RSA sign: NULL key -> ARGS");
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA256, NULL, 32, sig, &sig_len) == WCR_ERR_ARGS, "RSA sign: NULL hash -> ARGS");
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA256, h256, 32, NULL, &sig_len) == WCR_ERR_ARGS, "RSA sign: NULL sig -> ARGS");
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA256, h256, 32, sig, NULL) == WCR_ERR_ARGS, "RSA sign: NULL sig_len -> ARGS");
+	check(wcr_rsa_sign(priv, (wcr_hash_alg)99, h256, 32, sig, &sig_len) == WCR_ERR_ARGS, "RSA sign: unknown alg -> ARGS");
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA256, h256, 31, sig, &sig_len) == WCR_ERR_ARGS, "RSA sign: hash length != digest size -> ARGS");
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA512, h256, 32, sig, &sig_len) == WCR_ERR_ARGS, "RSA sign: SHA-256 hash with alg SHA-512 -> ARGS");
+
+	/* too small buffer: ARGS, and the caller's buffer is not touched */
+	memset(sig, 0xAA, sizeof(sig));
+	sig_len = n - 1;
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA256, h256, 32, sig, &sig_len) == WCR_ERR_ARGS && sig_len == n - 1 && sig[0] == 0xAA,
+		"RSA sign: buffer smaller than wcr_rsa_size -> ARGS, buffer untouched");
+
+	/* ---------- sign + verify ---------- */
+	sig_len = sizeof(sig);
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA256, h256, 32, sig, &sig_len) == WCR_OK && sig_len == n,
+		"RSA sign: SHA-256 hash signed, signature is wcr_rsa_size bytes");
+	check(wcr_rsa_verify(priv, WCR_HASH_SHA256, h256, 32, sig, sig_len) == WCR_OK,
+		"RSA verify: valid signature with the private key -> OK");
+	check(pub && wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 32, sig, sig_len) == WCR_OK,
+		"RSA verify: valid signature with a public-only key -> OK");
+
+	/* PSS is randomized: signing the same hash twice gives different signatures, both valid */
+	sig2_len = sizeof(sig2);
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA256, h256, 32, sig2, &sig2_len) == WCR_OK &&
+		sig2_len == sig_len && memcmp(sig, sig2, sig_len) != 0 &&
+		wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 32, sig2, sig2_len) == WCR_OK,
+		"RSA sign: PSS is randomized, two signatures differ and both verify");
+
+	/* exact capacity is enough */
+	sig2_len = n;
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA256, h256, 32, sig2, &sig2_len) == WCR_OK && sig2_len == n,
+		"RSA sign: buffer of exactly wcr_rsa_size bytes is enough");
+
+	/* SHA-512 round trip */
+	sig2_len = sizeof(sig2);
+	check(wcr_rsa_sign(priv, WCR_HASH_SHA512, h512, 64, sig2, &sig2_len) == WCR_OK &&
+		wcr_rsa_verify(pub, WCR_HASH_SHA512, h512, 64, sig2, sig2_len) == WCR_OK,
+		"RSA sign/verify: SHA-512 round trip");
+
+	/* ---------- verify: tampering -> AUTH ---------- */
+	sig[0] ^= 0x01;
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 32, sig, sig_len) == WCR_ERR_AUTH, "RSA verify: first bit of the signature flipped -> AUTH");
+	sig[0] ^= 0x01;
+	sig[sig_len - 1] ^= 0x80;
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 32, sig, sig_len) == WCR_ERR_AUTH, "RSA verify: last bit of the signature flipped -> AUTH");
+	sig[sig_len - 1] ^= 0x80;
+
+	h256[5] ^= 0x01;
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 32, sig, sig_len) == WCR_ERR_AUTH, "RSA verify: different hash -> AUTH");
+	h256[5] ^= 0x01;
+
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 32, sig, sig_len - 1) == WCR_ERR_AUTH, "RSA verify: signature one byte short -> AUTH");
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 32, sig, sig_len + 1) == WCR_ERR_AUTH, "RSA verify: signature one byte long -> AUTH");
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 32, sig, 0) == WCR_ERR_AUTH, "RSA verify: empty signature -> AUTH");
+
+	/* SHA-512 signature checked as SHA-256 over the first 32 bytes of the same hash */
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, h512, 32, sig2, sig2_len) == WCR_ERR_AUTH,
+		"RSA verify: signature made with SHA-512 does not verify as SHA-256 -> AUTH");
+
+	/* ---------- verify: argument checks ---------- */
+	check(wcr_rsa_verify(NULL, WCR_HASH_SHA256, h256, 32, sig, sig_len) == WCR_ERR_ARGS, "RSA verify: NULL key -> ARGS");
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, NULL, 32, sig, sig_len) == WCR_ERR_ARGS, "RSA verify: NULL hash -> ARGS");
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 32, NULL, sig_len) == WCR_ERR_ARGS, "RSA verify: NULL sig -> ARGS");
+	check(wcr_rsa_verify(pub, (wcr_hash_alg)99, h256, 32, sig, sig_len) == WCR_ERR_ARGS, "RSA verify: unknown alg -> ARGS");
+	check(wcr_rsa_verify(pub, WCR_HASH_SHA256, h256, 31, sig, sig_len) == WCR_ERR_ARGS, "RSA verify: hash length != digest size -> ARGS");
+
+	/* ---------- sign with a public-only key: CRYPTO, buffer wiped ---------- */
+	memset(sig2, 0xAA, sizeof(sig2));
+	sig2_len = sizeof(sig2);
+	check(wcr_rsa_sign(pub, WCR_HASH_SHA256, h256, 32, sig2, &sig2_len) == WCR_ERR_CRYPTO && sig2_len == 0,
+		"RSA sign: public-only key -> CRYPTO, *sig_len = 0");
+	all_zero = 1;
+	for (i = 0; i < sizeof(sig2); i++) if (sig2[i] != 0) all_zero = 0;
+	check(all_zero, "RSA sign: on failure the whole signature buffer is wiped");
+	ERR_clear_error();
+
+	RSA_free(pub);
+	wcr_secure_wipe(sig, sizeof(sig));
+	wcr_secure_wipe(sig2, sizeof(sig2));
 }
 
 void test_rsa(void) {
@@ -182,6 +295,14 @@ void test_rsa(void) {
 	}
 	else {
 		check(0, "RSA: OAEP wrap/unwrap of a 32-byte session key");
+	}
+
+	/* ---------- size, sign, verify ---------- */
+	if (second) {
+		test_rsa_sign_verify(second);
+	}
+	else {
+		check(0, "RSA sign/verify: no key loaded, tests skipped");
 	}
 
 	/* ---------- wcr_rsa_free ---------- */
