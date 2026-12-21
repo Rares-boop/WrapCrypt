@@ -457,3 +457,172 @@ cleanup:
 	return rc;
 }
 
+int wcr_rsa_encrypt(RSA* key, const unsigned char* in, size_t in_len,
+	unsigned char* out, size_t* out_len) {
+	int rc;
+	const EVP_MD* md = EVP_sha256();
+	EVP_PKEY* rsa_evp = NULL;
+	EVP_PKEY_CTX* ctx = NULL;
+	int wipe_out = 0;
+	size_t out_cap = 0;
+	size_t n = 0;
+	size_t h_len = 0;
+
+	if (!key || !in || !out || !out_len) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	n = wcr_rsa_size(key);
+	h_len = (size_t)EVP_MD_size(md);
+
+	if (n < 2 * h_len + 2 || in_len > n - 2 * h_len - 2 || *out_len < n) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	out_cap = *out_len;
+	wipe_out = 1;
+
+	rsa_evp = EVP_PKEY_new();
+	if (!rsa_evp) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (!EVP_PKEY_set1_RSA(rsa_evp, key)) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	ctx = EVP_PKEY_CTX_new(rsa_evp, NULL);
+	if (!ctx) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_encrypt_init(ctx) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_oaep_md(ctx, md) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_mgf1_md(ctx, md) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_encrypt(ctx, out, out_len, in, in_len) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	rc = WCR_OK;
+
+cleanup:	
+	EVP_PKEY_free(rsa_evp);
+	EVP_PKEY_CTX_free(ctx);
+
+	if (rc != WCR_OK && wipe_out) {
+		wcr_secure_wipe(out, out_cap);
+		*out_len = 0;
+	}
+
+	return rc;
+}
+
+int wcr_rsa_decrypt(RSA* key, const unsigned char* in, size_t in_len,
+	unsigned char* out, size_t* out_len) {
+	int rc;
+	const EVP_MD* md = EVP_sha256();
+	EVP_PKEY* rsa_evp = NULL;
+	EVP_PKEY_CTX* ctx = NULL;
+	int wipe_out = 0;
+	size_t out_cap = 0;
+	size_t n = 0;
+
+	if (!key || !in || !out || !out_len) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	n = wcr_rsa_size(key);
+
+	if (n == 0 || *out_len < n) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	if (in_len != n) {
+		rc = WCR_ERR_AUTH;
+		goto cleanup;
+	}
+
+	out_cap = *out_len;
+	wipe_out = 1;
+
+	rsa_evp = EVP_PKEY_new();
+	if (!rsa_evp) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (!EVP_PKEY_set1_RSA(rsa_evp, key)) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+	
+	ctx = EVP_PKEY_CTX_new(rsa_evp, NULL);
+	if (!ctx) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_decrypt_init(ctx) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_oaep_md(ctx, md) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_CTX_set_rsa_mgf1_md(ctx, md) <= 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (EVP_PKEY_decrypt(ctx, out, out_len, in, in_len) <= 0) {
+		rc = WCR_ERR_AUTH;
+		goto cleanup;
+	}
+
+	rc = WCR_OK;
+
+cleanup:
+	EVP_PKEY_free(rsa_evp);
+	EVP_PKEY_CTX_free(ctx);
+
+	if (rc != WCR_OK && wipe_out) {
+		wcr_secure_wipe(out, out_cap);
+		*out_len = 0;
+	}
+
+	return rc;
+}
+

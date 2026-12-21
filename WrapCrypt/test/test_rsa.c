@@ -1,4 +1,4 @@
-/* wrapcrypt smoke test: RSA keystore (create / load) and RSA-PSS sign / verify. */
+/* wrapcrypt smoke test: RSA keystore (create / load), RSA-PSS sign / verify, RSA-OAEP encrypt / decrypt. */
 #include "test_util.h"
 
 #include <wrapcrypt/ec.h>
@@ -174,6 +174,124 @@ static void test_rsa_sign_verify(RSA* priv) {
 	wcr_secure_wipe(sig2, sizeof(sig2));
 }
 
+/* Encrypt/decrypt tests: RSA-OAEP with SHA-256 and MGF1-SHA-256. */
+static void test_rsa_encrypt_decrypt(RSA* priv) {
+	unsigned char msg[512];
+	unsigned char ct[1024], ct2[1024];
+	unsigned char pt[1024];
+	size_t ct_len, ct2_len, pt_len, i;
+	size_t n = wcr_rsa_size(priv);
+	size_t max_in = n - 2 * 32 - 2;   /* OAEP-SHA256: 384 - 66 = 318 for 3072 bits */
+	RSA* pub = RSAPublicKey_dup(priv);
+	RSA* empty = NULL;
+	int all_zero;
+
+	check(pub != NULL, "RSA enc: public-only copy of the key");
+	check(RAND_bytes(msg, sizeof(msg)) == 1, "RSA enc: random test message");
+
+	/* ---------- round trips ---------- */
+	ct_len = sizeof(ct);
+	check(wcr_rsa_encrypt(pub, msg, 32, ct, &ct_len) == WCR_OK && ct_len == n,
+		"RSA enc: 32-byte key encrypted with the public key, ciphertext is wcr_rsa_size bytes");
+	pt_len = sizeof(pt);
+	check(wcr_rsa_decrypt(priv, ct, ct_len, pt, &pt_len) == WCR_OK &&
+		pt_len == 32 && memcmp(pt, msg, 32) == 0,
+		"RSA dec: decrypted with the private key, matches");
+
+	/* OAEP is randomized */
+	ct2_len = sizeof(ct2);
+	check(wcr_rsa_encrypt(pub, msg, 32, ct2, &ct2_len) == WCR_OK && memcmp(ct, ct2, n) != 0,
+		"RSA enc: OAEP is randomized, same message gives a different ciphertext");
+
+	/* largest message that fits */
+	ct_len = sizeof(ct);
+	pt_len = sizeof(pt);
+	check(wcr_rsa_encrypt(pub, msg, max_in, ct, &ct_len) == WCR_OK &&
+		wcr_rsa_decrypt(priv, ct, ct_len, pt, &pt_len) == WCR_OK &&
+		pt_len == max_in && memcmp(pt, msg, max_in) == 0,
+		"RSA enc/dec: largest message (n - 2*32 - 2 bytes) round trip");
+
+	/* empty message */
+	ct_len = sizeof(ct);
+	pt_len = sizeof(pt);
+	check(wcr_rsa_encrypt(pub, msg, 0, ct, &ct_len) == WCR_OK &&
+		wcr_rsa_decrypt(priv, ct, ct_len, pt, &pt_len) == WCR_OK && pt_len == 0,
+		"RSA enc/dec: empty message round trip");
+
+	/* buffers of exactly n bytes are enough */
+	ct_len = n;
+	pt_len = n;
+	check(wcr_rsa_encrypt(pub, msg, 32, ct, &ct_len) == WCR_OK &&
+		wcr_rsa_decrypt(priv, ct, ct_len, pt, &pt_len) == WCR_OK && pt_len == 32,
+		"RSA enc/dec: buffers of exactly wcr_rsa_size bytes are enough");
+
+	/* ---------- encrypt: argument checks ---------- */
+	ct_len = sizeof(ct);
+	check(wcr_rsa_encrypt(NULL, msg, 32, ct, &ct_len) == WCR_ERR_ARGS, "RSA enc: NULL key -> ARGS");
+	check(wcr_rsa_encrypt(pub, NULL, 32, ct, &ct_len) == WCR_ERR_ARGS, "RSA enc: NULL input -> ARGS");
+	check(wcr_rsa_encrypt(pub, msg, 32, NULL, &ct_len) == WCR_ERR_ARGS, "RSA enc: NULL output -> ARGS");
+	check(wcr_rsa_encrypt(pub, msg, 32, ct, NULL) == WCR_ERR_ARGS, "RSA enc: NULL out_len -> ARGS");
+	check(wcr_rsa_encrypt(pub, msg, max_in + 1, ct, &ct_len) == WCR_ERR_ARGS,
+		"RSA enc: message one byte too long -> ARGS");
+	memset(ct, 0xAA, sizeof(ct));
+	ct_len = n - 1;
+	check(wcr_rsa_encrypt(pub, msg, 32, ct, &ct_len) == WCR_ERR_ARGS && ct_len == n - 1 && ct[0] == 0xAA,
+		"RSA enc: output buffer too small -> ARGS, buffer untouched");
+	empty = RSA_new();
+	ct_len = sizeof(ct);
+	check(empty && wcr_rsa_encrypt(empty, msg, 32, ct, &ct_len) == WCR_ERR_ARGS,
+		"RSA enc: empty RSA_new() key -> ARGS");
+
+	/* fresh ciphertext for the decrypt tests */
+	ct_len = sizeof(ct);
+	check(wcr_rsa_encrypt(pub, msg, 32, ct, &ct_len) == WCR_OK, "RSA dec: fresh ciphertext for the tamper tests");
+
+	/* ---------- decrypt: argument checks ---------- */
+	pt_len = sizeof(pt);
+	check(wcr_rsa_decrypt(NULL, ct, ct_len, pt, &pt_len) == WCR_ERR_ARGS, "RSA dec: NULL key -> ARGS");
+	check(wcr_rsa_decrypt(priv, NULL, ct_len, pt, &pt_len) == WCR_ERR_ARGS, "RSA dec: NULL input -> ARGS");
+	check(wcr_rsa_decrypt(priv, ct, ct_len, NULL, &pt_len) == WCR_ERR_ARGS, "RSA dec: NULL output -> ARGS");
+	check(wcr_rsa_decrypt(priv, ct, ct_len, pt, NULL) == WCR_ERR_ARGS, "RSA dec: NULL out_len -> ARGS");
+	memset(pt, 0xAA, sizeof(pt));
+	pt_len = n - 1;
+	check(wcr_rsa_decrypt(priv, ct, ct_len, pt, &pt_len) == WCR_ERR_ARGS && pt_len == n - 1 && pt[0] == 0xAA,
+		"RSA dec: output buffer smaller than wcr_rsa_size -> ARGS, buffer untouched");
+	pt_len = sizeof(pt);
+	check(empty && wcr_rsa_decrypt(empty, ct, ct_len, pt, &pt_len) == WCR_ERR_ARGS,
+		"RSA dec: empty RSA_new() key -> ARGS");
+	RSA_free(empty);
+
+	/* ---------- decrypt: tampering and wrong keys -> AUTH ---------- */
+	pt_len = sizeof(pt);
+	check(wcr_rsa_decrypt(priv, ct, ct_len - 1, pt, &pt_len) == WCR_ERR_AUTH, "RSA dec: ciphertext one byte short -> AUTH");
+	pt_len = sizeof(pt);
+	check(wcr_rsa_decrypt(priv, ct, ct_len + 1, pt, &pt_len) == WCR_ERR_AUTH, "RSA dec: ciphertext one byte long -> AUTH");
+
+	ct[ct_len / 2] ^= 0x01;
+	memset(pt, 0xAA, sizeof(pt));
+	pt_len = sizeof(pt);
+	check(wcr_rsa_decrypt(priv, ct, ct_len, pt, &pt_len) == WCR_ERR_AUTH && pt_len == 0,
+		"RSA dec: one bit flipped in the ciphertext -> AUTH, *out_len = 0");
+	all_zero = 1;
+	for (i = 0; i < sizeof(pt); i++) if (pt[i] != 0) all_zero = 0;
+	check(all_zero, "RSA dec: on failure the whole output buffer is wiped");
+	ct[ct_len / 2] ^= 0x01;
+
+	/* with the bit restored, the ciphertext decrypts again */
+	pt_len = sizeof(pt);
+	check(wcr_rsa_decrypt(priv, ct, ct_len, pt, &pt_len) == WCR_OK && pt_len == 32 && memcmp(pt, msg, 32) == 0,
+		"RSA dec: original ciphertext still decrypts after the tamper test");
+
+	pt_len = sizeof(pt);
+	check(pub && wcr_rsa_decrypt(pub, ct, ct_len, pt, &pt_len) == WCR_ERR_AUTH && pt_len == 0,
+		"RSA dec: public-only key cannot decrypt -> AUTH");
+	ERR_clear_error();
+
+	RSA_free(pub);
+	wcr_secure_wipe(msg, sizeof(msg));
+	wcr_secure_wipe(pt, sizeof(pt));
+}
+
 void test_rsa(void) {
 	RSA* first = NULL;
 	RSA* second = NULL;
@@ -300,9 +418,10 @@ void test_rsa(void) {
 	/* ---------- size, sign, verify ---------- */
 	if (second) {
 		test_rsa_sign_verify(second);
+		test_rsa_encrypt_decrypt(second);
 	}
 	else {
-		check(0, "RSA sign/verify: no key loaded, tests skipped");
+		check(0, "RSA sign/verify/encrypt/decrypt: no key loaded, tests skipped");
 	}
 
 	/* ---------- wcr_rsa_free ---------- */
