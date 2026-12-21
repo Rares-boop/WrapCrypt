@@ -158,6 +158,7 @@
     <ClCompile Include="wrapcrypt\src\common\common.c" />
     <ClCompile Include="wrapcrypt\src\common\fsutil.c" />
     <ClCompile Include="wrapcrypt\src\ec\ec.c" />
+    <ClCompile Include="wrapcrypt\src\ec\ecdsa.c" />
     <ClCompile Include="wrapcrypt\src\engine\engine.c" />
     <ClCompile Include="wrapcrypt\src\engine\header.c" />
     <ClCompile Include="wrapcrypt\src\engine\keys.c" />
@@ -176,6 +177,7 @@
     <ClInclude Include="wrapcrypt\include\wrapcrypt\common.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\ec.h" />
     <ClInclude Include="wrapcrypt\include\internal\fsutil.h" />
+    <ClInclude Include="wrapcrypt\include\wrapcrypt\ecdsa.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\engine.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\hash.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\kdf.h" />
