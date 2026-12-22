@@ -323,3 +323,100 @@ cleanup:
 
 	return rc;
 }
+
+int wcr_ec_export_public(const EC_KEY* key,
+	unsigned char* out, size_t* out_len) {
+	int rc;
+	const EC_GROUP* group = NULL;
+	const EC_POINT* point = NULL;
+	size_t need = 0;
+
+	if (!key || !out || !out_len) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	group = EC_KEY_get0_group(key);
+	point = EC_KEY_get0_public_key(key);
+
+	if (!group || !point) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	need = EC_POINT_point2oct(group, point, POINT_CONVERSION_UNCOMPRESSED, NULL, 0, NULL);
+	if (need == 0) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	if (*out_len < need) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	if (EC_POINT_point2oct(group, point, POINT_CONVERSION_UNCOMPRESSED,
+		out, *out_len, NULL) != need) {
+		rc = WCR_ERR_CRYPTO;
+		goto cleanup;
+	}
+
+	*out_len = need;
+	rc = WCR_OK;
+
+cleanup:
+	return rc;
+}
+
+int wcr_ec_import_public(int nid,
+	const unsigned char* in, size_t in_len, EC_KEY** out) {
+	int rc;
+	EC_KEY* ec_key = NULL;
+
+	if (!out) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	*out = NULL;
+
+	if (!in || in_len == 0) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	if (!ec_allowed_curve(nid)) {
+		rc = WCR_ERR_ARGS;
+		goto cleanup;
+	}
+
+	if (in[0] != 0x04) {
+		rc = WCR_ERR_FORMAT;
+		goto cleanup;
+	}
+
+	ec_key = EC_KEY_new_by_curve_name(nid);
+	if (!ec_key) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (EC_KEY_oct2key(ec_key, in, in_len, NULL) != 1) {
+		rc = WCR_ERR_FORMAT;
+		goto cleanup;
+	}
+
+	if (EC_KEY_check_key(ec_key) != 1) {
+		rc = WCR_ERR_FORMAT;
+		goto cleanup;
+	}
+
+	*out = ec_key;
+	ec_key = NULL;
+
+	rc = WCR_OK;
+
+cleanup:
+	EC_KEY_free(ec_key);
+	return rc;
+}

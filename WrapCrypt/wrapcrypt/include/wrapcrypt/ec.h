@@ -4,9 +4,12 @@
 #include <openssl/ec.h>
 #include <wrapcrypt/common.h>
 
-/* Suffixes of the key files: dir/<name>.priv.pem and dir/<name>.pub.pem */
+/* Suffixes of the key files: dir/<name>.ec.priv.pem and dir/<name>.ec.pub.pem */
 #define WCR_EC_PRIV_SUFFIX  ".ec.priv.pem"
 #define WCR_EC_PUB_SUFFIX   ".ec.pub.pem"
+
+/* Longest encoded public key: uncompressed P-521 point (65 for P-256, 97 for P-384). */
+#define WCR_EC_PUBLIC_MAX_LEN 133
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,6 +48,37 @@ extern "C" {
 	 * On success the caller owns *out and frees it with wcr_ec_free.
 	 */
 	WCR_MUST_CHECK int wcr_ec_generate(int nid, EC_KEY** out);
+
+	/**
+	 * @brief Encodes the public key as bytes, e.g. to send it to the other party.
+	 *
+	 * Format: uncompressed point, 04 || x || y.
+	 *
+	 * @param key     EC key (public or private); only the public part is written.
+	 * @param out     Output buffer; WCR_EC_PUBLIC_MAX_LEN bytes fit any curve.
+	 * @param out_len In: capacity of @p out. Out: number of bytes written.
+	 * @return WCR_OK, WCR_ERR_ARGS (bad arguments or too small buffer)
+	 *         or WCR_ERR_CRYPTO.
+	 */
+	WCR_MUST_CHECK int wcr_ec_export_public(const EC_KEY* key,
+		unsigned char* out, size_t* out_len);
+
+	/**
+	 * @brief Decodes and validates a public key made by wcr_ec_export_public().
+	 *
+	 * Rejects points that are not on the curve. This does not prove who sent
+	 * the key: authenticate it separately, e.g. with a signature.
+	 *
+	 * @param nid    Curve both parties agreed on; one of the allowed curves.
+	 * @param in     Encoded public key.
+	 * @param in_len Length of @p in in bytes.
+	 * @param out    Receives a public-only key; free it with wcr_ec_free().
+	 *               Set to NULL on error.
+	 * @return WCR_OK, WCR_ERR_FORMAT (malformed or invalid point),
+	 *         WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO.
+	 */
+	WCR_MUST_CHECK int wcr_ec_import_public(int nid,
+		const unsigned char* in, size_t in_len, EC_KEY** out);
 
 	/* Frees a key and sets *key to NULL. NULL is ignored. */
 	void wcr_ec_free(EC_KEY** key);
