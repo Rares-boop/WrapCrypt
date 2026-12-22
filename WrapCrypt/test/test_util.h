@@ -73,5 +73,6 @@ void test_rsa(void);          /* test_rsa.c */
 void test_ec(void);			  /* test_ec.c */
 void test_ecdsa(void);        /* test_ecdsa.c */
 void test_dsa(void);          /* test_dsa.c */
+void test_ecdh(void);          /* test_ecdh.c */
 
 #endif /* WRAPCRYPT_TEST_UTIL_H */

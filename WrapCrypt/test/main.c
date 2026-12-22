@@ -26,6 +26,7 @@ int main(void) {
 	test_ec();
 	test_ecdsa();
 	test_dsa();
+	test_ecdh();
 
 	remove(PLAIN); remove(ENC); remove(DEC); remove(BAD);
 
