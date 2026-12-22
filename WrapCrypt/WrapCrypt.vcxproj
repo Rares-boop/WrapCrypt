@@ -148,6 +148,7 @@
     <ClCompile Include="test\test_aes.c" />
     <ClCompile Include="test\test_common.c" />
     <ClCompile Include="test\test_des.c" />
+    <ClCompile Include="test\test_dsa.c" />
     <ClCompile Include="test\test_ec.c" />
     <ClCompile Include="test\test_ecdsa.c" />
     <ClCompile Include="test\test_engine.c" />
@@ -168,6 +169,7 @@
     <ClCompile Include="wrapcrypt\src\kdf\kdf.c" />
     <ClCompile Include="wrapcrypt\src\legacy\aes.c" />
     <ClCompile Include="wrapcrypt\src\legacy\des.c" />
+    <ClCompile Include="wrapcrypt\src\legacy\dsa.c" />
     <ClCompile Include="wrapcrypt\src\masterkey\masterkey.c" />
     <ClCompile Include="wrapcrypt\src\rsa\rsa.c" />
   </ItemGroup>
@@ -184,6 +186,7 @@
     <ClInclude Include="wrapcrypt\include\wrapcrypt\kdf.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\aes.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\des.h" />
+    <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\dsa.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\masterkey.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h" />
   </ItemGroup>

@@ -93,6 +93,12 @@
     <ClCompile Include="test\test_ecdsa.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="wrapcrypt\src\legacy\dsa.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\test_dsa.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h">
@@ -135,6 +141,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\ecdsa.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\dsa.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

@@ -25,6 +25,7 @@ int main(void) {
 	test_rsa();
 	test_ec();
 	test_ecdsa();
+	test_dsa();
 
 	remove(PLAIN); remove(ENC); remove(DEC); remove(BAD);
 

@@ -42,14 +42,39 @@ extern "C" {
 	WCR_MUST_CHECK int wcr_rsa_create(const char* dir, const char* name,
 		const char* password, int bits, RSA** out);
 
-	/* TODO (v1.0): the functions below are declared but not implemented yet. */
-
-	/* Encrypts a short secret (e.g. an AES key) with the public key, RSA-OAEP.
-	in_len max: wcr_rsa_size(key) - 42. out must hold wcr_rsa_size(key) bytes. */
+	/**
+	 * @brief Encrypts a short secret (e.g. an AES key) with RSA-OAEP.
+	 *
+	 * Uses SHA-256 for both OAEP and MGF1.
+	 *
+	 * @param key     RSA key; a public-only key is enough.
+	 * @param in      Data to encrypt.
+	 * @param in_len  Length of @p in; at most wcr_rsa_size(@p key) - 66.
+	 * @param out     Output buffer for the ciphertext.
+	 * @param out_len In: capacity of @p out, at least wcr_rsa_size(@p key).
+	 *                Out: number of bytes written.
+	 *
+	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO.
+	 *         On failure after argument checks, @p out is wiped and *@p out_len is 0.
+	 */
 	WCR_MUST_CHECK int wcr_rsa_encrypt(RSA* key, const unsigned char* in, size_t in_len,
 		unsigned char* out, size_t* out_len);
 
-	/* Decrypts with the private key. out must hold wcr_rsa_size(key) bytes. */
+	/**
+	 * @brief Decrypts a ciphertext made by wcr_rsa_encrypt().
+	 *
+	 * @param key     RSA private key.
+	 * @param in      Ciphertext.
+	 * @param in_len  Length of @p in; must equal wcr_rsa_size(@p key).
+	 * @param out     Output buffer for the plaintext.
+	 * @param out_len In: capacity of @p out, at least wcr_rsa_size(@p key), even
+	 *                though the plaintext is shorter. Out: number of bytes written.
+	 *
+	 * @return WCR_OK on success,
+	 *         WCR_ERR_AUTH on a wrong key or a modified or wrong-length ciphertext,
+	 *         WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO.
+	 *         If decryption fails, @p out is wiped and *@p out_len is 0.
+	 */
 	WCR_MUST_CHECK int wcr_rsa_decrypt(RSA* key, const unsigned char* in, size_t in_len,
 		unsigned char* out, size_t* out_len);
 
@@ -70,6 +95,8 @@ extern "C" {
 	 *         WCR_ERR_ARGS on bad arguments or a too small buffer,
 	 *         WCR_ERR_MEMORY or WCR_ERR_CRYPTO on failure (e.g. public-only key).
 	 *         On failure after argument checks, @p sig is wiped and *@p sig_len is 0.
+	 * @warning MD5 and SHA-1 are accepted for compatibility only. Both are broken
+	 *          for collisions; use SHA-256 or stronger for new signatures.
 	 */
 	WCR_MUST_CHECK int wcr_rsa_sign(RSA* key, wcr_hash_alg alg, const unsigned char* data,
 		size_t len, unsigned char* sig, size_t* sig_len);
