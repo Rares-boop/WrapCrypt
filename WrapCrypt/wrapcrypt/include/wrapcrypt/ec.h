@@ -49,8 +49,6 @@ extern "C" {
 	/* Frees a key and sets *key to NULL. NULL is ignored. */
 	void wcr_ec_free(EC_KEY** key);
 
-	size_t wcr_ec_size(const EC_KEY* key);
-
 #ifdef __cplusplus
 }
 #endif

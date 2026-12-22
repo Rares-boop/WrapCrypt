@@ -1,5 +1,5 @@
 <Project>
   <PropertyGroup>
-    <OPENSSL_DIR Condition="'$(OPENSSL_DIR)' == ''">$(MSBuildThisFileDirectory)third_party\openssl111l-build</OPENSSL_DIR>
+    <OPENSSL_DIR Condition="'$(OPENSSL_DIR)' == ''">$(MSBuildThisFileDirectory)third_party\openssl</OPENSSL_DIR>
   </PropertyGroup>
 </Project>

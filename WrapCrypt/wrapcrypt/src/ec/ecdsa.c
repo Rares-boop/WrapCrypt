@@ -7,7 +7,23 @@
 #include <openssl/ec.h>
 #include <stddef.h>
 
-int wcr_ec_sign(EC_KEY* key, wcr_hash_alg alg, const unsigned char* data,
+size_t wcr_ecdsa_size(const EC_KEY* key) {
+	const EC_GROUP* group = NULL;
+
+	if (!key) {
+		return 0;
+	}
+
+	group = EC_KEY_get0_group(key);
+	if (!group) {
+		return 0;
+	}
+
+
+	return (size_t)ECDSA_size(key);
+}
+
+int wcr_ecdsa_sign(EC_KEY* key, wcr_hash_alg alg, const unsigned char* data,
 	size_t len, unsigned char* sig, size_t* sig_len) {
 	int rc;
 	EVP_PKEY* ec_evp = NULL;
@@ -23,7 +39,7 @@ int wcr_ec_sign(EC_KEY* key, wcr_hash_alg alg, const unsigned char* data,
 		goto cleanup;
 	}
 
-	max_sig = wcr_ec_size(key);
+	max_sig = wcr_ecdsa_size(key);
 	h_len = wcr_hash_size(alg);
 
 	if (h_len == 0 || len != h_len || max_sig == 0 ||
@@ -87,7 +103,7 @@ cleanup:
 	return rc;
 }
 
-int wcr_ec_verify(EC_KEY* key, wcr_hash_alg alg, const unsigned char* data,
+int wcr_ecdsa_verify(EC_KEY* key, wcr_hash_alg alg, const unsigned char* data,
 	size_t len, const unsigned char* sig, size_t sig_len) {
 	int rc;
 	int verify_rc;
@@ -101,7 +117,7 @@ int wcr_ec_verify(EC_KEY* key, wcr_hash_alg alg, const unsigned char* data,
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
-	max_sig = wcr_ec_size(key);
+	max_sig = wcr_ecdsa_size(key);
 	h_len = wcr_hash_size(alg);
 
 	if (h_len == 0 || len != h_len || max_sig == 0 ||

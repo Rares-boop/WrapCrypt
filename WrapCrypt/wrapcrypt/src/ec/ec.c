@@ -323,22 +323,3 @@ cleanup:
 
 	return rc;
 }
-
-size_t wcr_ec_size(const EC_KEY* key) {
-	const EC_GROUP* group = NULL;
-
-	if (!key) {
-		return 0;
-	}
-
-	group = EC_KEY_get0_group(key);
-	if (!group) {
-		return 0;
-	}
-
-
-	return (size_t)ECDSA_size(key);
-}
-
-
-

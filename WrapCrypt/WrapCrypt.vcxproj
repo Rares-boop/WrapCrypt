@@ -82,7 +82,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>C:\Users\Rares\Desktop\openssl111l-build\lib\libcrypto.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(OPENSSL_DIR)\lib\libcrypto.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <Manifest>
       <EnableSegmentHeap>true</EnableSegmentHeap>
@@ -149,6 +149,7 @@
     <ClCompile Include="test\test_common.c" />
     <ClCompile Include="test\test_des.c" />
     <ClCompile Include="test\test_ec.c" />
+    <ClCompile Include="test\test_ecdsa.c" />
     <ClCompile Include="test\test_engine.c" />
     <ClCompile Include="test\test_hash.c" />
     <ClCompile Include="test\test_kdf.c" />

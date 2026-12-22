@@ -71,5 +71,6 @@ void test_pbkdf2(void);       /* test_kdf.c */
 void test_des(void);          /* test_des.c */
 void test_rsa(void);          /* test_rsa.c */
 void test_ec(void);        /* test_ec.c */
+void test_ecdsa(void);        /* test_ecdsa.c */
 
 #endif /* WRAPCRYPT_TEST_UTIL_H */

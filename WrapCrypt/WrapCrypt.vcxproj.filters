@@ -90,6 +90,9 @@
     <ClCompile Include="wrapcrypt\src\ec\ecdsa.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="test\test_ecdsa.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h">
