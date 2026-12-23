@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <wrapcrypt/common.h>
 #include <internal/fsutil.h>
+#include <internal/pemutil.h>
 #include <limits.h>
 
 static const int EC_ALLOWED_CURVES[] = {
@@ -123,7 +124,7 @@ static int save_ec_keypair(EC_KEY* ec_keypair, const char *dir, const char* name
 		goto cleanup;
 	}
 
-	if (strlen(password) > INT_MAX) {
+	if (strlen(password) > WCR_PEM_PASSWORD_MAX) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
@@ -165,14 +166,10 @@ static int save_ec_keypair(EC_KEY* ec_keypair, const char *dir, const char* name
 		D1 = MD5(password || salt)
 		D2 = MD5(D1 || password || salt)
 		aes_key = D1 || D2
-		Change to PEM_write_PKCS8PrivateKey() for PBKDF2
 	 */
 
-	if (!PEM_write_PKCS8PrivateKey(fpriv, pkey, EVP_aes_256_cbc(),
-		(char*)password, (int)strlen(password), NULL, NULL)) {
-		rc = WCR_ERR_CRYPTO;
-		goto cleanup;
-	}
+	rc = wcr_write_private_pem(fpriv, pkey, password);
+	if (rc < 0) goto cleanup;
 
 	rc = wcr_commit_file(&fpriv, priv_tmp, priv_path);
 	if (rc < 0) goto cleanup;

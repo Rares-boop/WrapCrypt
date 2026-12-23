@@ -158,8 +158,10 @@
     <ClCompile Include="test\test_master_key.c" />
     <ClCompile Include="test\test_rsa.c" />
     <ClCompile Include="test\test_util.c" />
+    <ClCompile Include="test\test_vectors.c" />
     <ClCompile Include="wrapcrypt\src\common\common.c" />
     <ClCompile Include="wrapcrypt\src\common\fsutil.c" />
+    <ClCompile Include="wrapcrypt\src\common\pemutil.c" />
     <ClCompile Include="wrapcrypt\src\ec\ec.c" />
     <ClCompile Include="wrapcrypt\src\ec\ecdh.c" />
     <ClCompile Include="wrapcrypt\src\ec\ecdsa.c" />
@@ -179,6 +181,7 @@
     <ClInclude Include="test\test_util.h" />
     <ClInclude Include="wrapcrypt\include\internal\engine_int.h" />
     <ClInclude Include="wrapcrypt\include\internal\hashutil.h" />
+    <ClInclude Include="wrapcrypt\include\internal\pemutil.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\common.h" />
     <ClInclude Include="wrapcrypt\include\wrapcrypt\ec.h" />
     <ClInclude Include="wrapcrypt\include\internal\fsutil.h" />

@@ -65,7 +65,7 @@ int wcr_aes_cbc_encrypt_file(const AES_KEY* enc, const char* in_path, const char
 	// previous ciphertext block that will be XOR with the plaintext before being encrypted
 	unsigned char previous_block[AES_BLOCK_SIZE];
 	unsigned char iv[WCR_AES_IV_LEN];
-	unsigned int bytes_read = 0;
+	size_t bytes_read = 0;
 	unsigned char bytes_filled = 0;
 	unsigned char iobuf[IOBUF_SIZE];
 
@@ -121,7 +121,7 @@ int wcr_aes_cbc_encrypt_file(const AES_KEY* enc, const char* in_path, const char
 		goto cleanup;
 	}
 
-	bytes_filled = AES_BLOCK_SIZE - bytes_read;
+	bytes_filled = (unsigned char)(AES_BLOCK_SIZE - bytes_read);
 	memset((unsigned char*)(plaintext_block + bytes_read), bytes_filled, bytes_filled);
 
 	for (unsigned int i = 0;i < AES_BLOCK_SIZE;i++) {
@@ -166,7 +166,7 @@ int wcr_aes_cbc_decrypt_file(const AES_KEY* dec, const char* in_path, const char
 	unsigned char ciphertext_block[AES_BLOCK_SIZE];
 	unsigned char previous_block[AES_BLOCK_SIZE];
 	unsigned char iv[WCR_AES_IV_LEN];
-	unsigned int bytes_file_read = 0;
+	size_t bytes_file_read = 0;
 	uint64_t file_size = 0;
 	uint64_t no_aes_blocks = 0;
 	uint64_t block_counter = 0;
@@ -358,7 +358,7 @@ int wcr_aes_pcbc_encrypt_file(const AES_KEY* enc, const char* in_path, const cha
 		goto cleanup;
 	}
 
-	bytes_filled = AES_BLOCK_SIZE - bytes_read;
+	bytes_filled = (unsigned char)(AES_BLOCK_SIZE - bytes_read);
 	memset(plaintext_block + bytes_read, bytes_filled, bytes_filled);
 
 	for (unsigned int i = 0;i < AES_BLOCK_SIZE;i++) {
@@ -404,7 +404,7 @@ int wcr_aes_pcbc_decrypt_file(const AES_KEY* dec, const char* in_path, const cha
 	unsigned char ciphertext_block[AES_BLOCK_SIZE];
 	unsigned char previous_block[AES_BLOCK_SIZE];
 	unsigned char iv[WCR_AES_IV_LEN];
-	unsigned int bytes_file_read = 0;
+	size_t bytes_file_read = 0;
 	uint64_t file_size = 0;
 	uint64_t no_aes_blocks = 0;
 	uint64_t block_counter = 0;

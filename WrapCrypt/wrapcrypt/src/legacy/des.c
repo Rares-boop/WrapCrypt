@@ -48,7 +48,7 @@ int wcr_des_cbc_encrypt_file(const DES_key_schedule* schedule, const char* in_pa
 	// previous ciphertext block that will be XOR with the plaintext before being encrypted
 	unsigned char previous_block[WCR_DES_BLOCK_SIZE];
 	unsigned char iv[WCR_DES_IV_SIZE];
-	unsigned int bytes_read = 0;
+	size_t bytes_read = 0;
 	unsigned char bytes_filled = 0;
 	unsigned char iobuf[IOBUF_SIZE];
 
@@ -105,7 +105,7 @@ int wcr_des_cbc_encrypt_file(const DES_key_schedule* schedule, const char* in_pa
 		goto cleanup;
 	}
 
-	bytes_filled = WCR_DES_BLOCK_SIZE - bytes_read;
+	bytes_filled = (unsigned char)(WCR_DES_BLOCK_SIZE - bytes_read);
 	memset((unsigned char*)(plaintext_block + bytes_read), bytes_filled, bytes_filled);
 
 	for (unsigned int i = 0;i < WCR_DES_BLOCK_SIZE;i++) {
@@ -150,7 +150,7 @@ int wcr_des_cbc_decrypt_file(const DES_key_schedule* schedule, const char* in_pa
 	unsigned char ciphertext_block[WCR_DES_BLOCK_SIZE];
 	unsigned char previous_block[WCR_DES_BLOCK_SIZE];
 	unsigned char iv[WCR_DES_IV_SIZE];
-	unsigned int bytes_file_read = 0;
+	size_t bytes_file_read = 0;
 	uint64_t file_size = 0;
 	uint64_t no_des_blocks = 0;
 	uint64_t block_counter = 0;

@@ -321,6 +321,13 @@ void test_rsa(void) {
 		"RSA create: above WCR_RSA_MAX_BITS -> ARGS");
 	check(wcr_rsa_create(RSA_DIR, "wrap", "", 3072, &other) == WCR_ERR_ARGS,
 		"RSA create: empty password -> ARGS");
+	{
+		char long_pw[1026];   /* PEM_read_* truncates at 1024: such a key could never be loaded */
+		memset(long_pw, 'a', sizeof(long_pw) - 1);
+		long_pw[sizeof(long_pw) - 1] = '\0';
+		check(wcr_rsa_create(RSA_DIR, "wrap", long_pw, 3072, &other) == WCR_ERR_ARGS && other == NULL,
+			"RSA create: password longer than 1024 -> ARGS");
+	}
 
 	check(wcr_rsa_create(RSA_DIR, "../evil", pw, 3072, &other) == WCR_ERR_ARGS,
 		"RSA create: name \"../evil\" -> ARGS");

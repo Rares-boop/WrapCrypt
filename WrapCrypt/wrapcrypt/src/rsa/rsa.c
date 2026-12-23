@@ -3,6 +3,7 @@
 #include <internal/fsutil.h>
 #include <wrapcrypt/hash.h>
 #include <internal/hashutil.h>
+#include <internal/pemutil.h>
 #include <openssl/pem.h>
 #include <openssl/bn.h>
 #include <openssl/evp.h>
@@ -100,7 +101,7 @@ static int save_rsa_keypair(RSA* rsa_keypair, const char* dir, const char *name,
 	FILE* fpriv = NULL;
 	EVP_PKEY* pkey = NULL;
 
-	if (strlen(password) > INT_MAX) {
+	if (strlen(password) > WCR_PEM_PASSWORD_MAX) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
@@ -141,14 +142,10 @@ static int save_rsa_keypair(RSA* rsa_keypair, const char* dir, const char *name,
 		D1 = MD5(password || salt)
 		D2 = MD5(D1 || password || salt)
 		aes_key = D1 || D2
-		Change to PEM_write_PKCS8PrivateKey() for PBKDF2
 	 */
 
-	if (!PEM_write_PKCS8PrivateKey(fpriv, pkey, EVP_aes_256_cbc(),
-		(char*)password, (int)strlen(password), NULL, NULL)) {
-		rc = WCR_ERR_CRYPTO;
-		goto cleanup;
-	}
+	rc = wcr_write_private_pem(fpriv, pkey, password);
+	if (rc < 0) goto cleanup;
 
 	/* private first: it also holds the public key, so it is the one that must exist */
 	rc = wcr_commit_file(&fpriv, priv_tmp, priv_path);

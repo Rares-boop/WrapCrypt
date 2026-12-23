@@ -60,7 +60,6 @@ int  all_zero(const unsigned char* b, size_t n);
 int    eq_hex(const unsigned char* b, size_t n, const char* hex);
 size_t from_hex(const char* hex, unsigned char* out, size_t cap);
 
-/* ---------- test suites (one per file) ---------- */
 void test_common(void);       /* test_common.c */
 void test_aes(void);          /* test_aes.c */
 void test_master_key(void);   /* test_master_key.c */
@@ -74,5 +73,6 @@ void test_ec(void);			  /* test_ec.c */
 void test_ecdsa(void);        /* test_ecdsa.c */
 void test_dsa(void);          /* test_dsa.c */
 void test_ecdh(void);          /* test_ecdh.c */
+void test_vectors(void);          /* test_vectors.c */
 
 #endif /* WRAPCRYPT_TEST_UTIL_H */

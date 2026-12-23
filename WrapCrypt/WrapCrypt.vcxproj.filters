@@ -105,6 +105,12 @@
     <ClCompile Include="test\test_ecdh.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="wrapcrypt\src\common\pemutil.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="test\test_vectors.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h">
@@ -153,6 +159,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="wrapcrypt\include\wrapcrypt\ecdh.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="wrapcrypt\include\internal\pemutil.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
