@@ -77,7 +77,7 @@
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;NOCRYPT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(OPENSSL_DIR)\include;$(ProjectDir)wrapcrypt\include</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(OPENSSL_DIR)\include;$(ProjectDir)include;$(ProjectDir)src</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -159,42 +159,42 @@
     <ClCompile Include="test\test_rsa.c" />
     <ClCompile Include="test\test_util.c" />
     <ClCompile Include="test\test_vectors.c" />
-    <ClCompile Include="wrapcrypt\src\common\common.c" />
-    <ClCompile Include="wrapcrypt\src\common\fsutil.c" />
-    <ClCompile Include="wrapcrypt\src\common\pemutil.c" />
-    <ClCompile Include="wrapcrypt\src\ec\ec.c" />
-    <ClCompile Include="wrapcrypt\src\ec\ecdh.c" />
-    <ClCompile Include="wrapcrypt\src\ec\ecdsa.c" />
-    <ClCompile Include="wrapcrypt\src\engine\engine.c" />
-    <ClCompile Include="wrapcrypt\src\engine\header.c" />
-    <ClCompile Include="wrapcrypt\src\engine\keys.c" />
-    <ClCompile Include="wrapcrypt\src\engine\modes.c" />
-    <ClCompile Include="wrapcrypt\src\hash\hash.c" />
-    <ClCompile Include="wrapcrypt\src\kdf\kdf.c" />
-    <ClCompile Include="wrapcrypt\src\legacy\aes.c" />
-    <ClCompile Include="wrapcrypt\src\legacy\des.c" />
-    <ClCompile Include="wrapcrypt\src\legacy\dsa.c" />
-    <ClCompile Include="wrapcrypt\src\masterkey\masterkey.c" />
-    <ClCompile Include="wrapcrypt\src\rsa\rsa.c" />
+    <ClCompile Include="src\common\common.c" />
+    <ClCompile Include="src\common\fsutil.c" />
+    <ClCompile Include="src\common\pemutil.c" />
+    <ClCompile Include="src\ec\ec.c" />
+    <ClCompile Include="src\ec\ecdh.c" />
+    <ClCompile Include="src\ec\ecdsa.c" />
+    <ClCompile Include="src\engine\engine.c" />
+    <ClCompile Include="src\engine\header.c" />
+    <ClCompile Include="src\engine\keys.c" />
+    <ClCompile Include="src\engine\modes.c" />
+    <ClCompile Include="src\hash\hash.c" />
+    <ClCompile Include="src\kdf\kdf.c" />
+    <ClCompile Include="src\legacy\aes.c" />
+    <ClCompile Include="src\legacy\des.c" />
+    <ClCompile Include="src\legacy\dsa.c" />
+    <ClCompile Include="src\masterkey\masterkey.c" />
+    <ClCompile Include="src\rsa\rsa.c" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="test\test_util.h" />
-    <ClInclude Include="wrapcrypt\include\internal\engine_int.h" />
-    <ClInclude Include="wrapcrypt\include\internal\hashutil.h" />
-    <ClInclude Include="wrapcrypt\include\internal\pemutil.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\common.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\ec.h" />
-    <ClInclude Include="wrapcrypt\include\internal\fsutil.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\ecdh.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\ecdsa.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\engine.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\hash.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\kdf.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\aes.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\des.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\legacy\dsa.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\masterkey.h" />
-    <ClInclude Include="wrapcrypt\include\wrapcrypt\rsa.h" />
+    <ClInclude Include="src\internal\engine_int.h" />
+    <ClInclude Include="src\internal\hashutil.h" />
+    <ClInclude Include="src\internal\pemutil.h" />
+    <ClInclude Include="include\wrapcrypt\common.h" />
+    <ClInclude Include="include\wrapcrypt\ec.h" />
+    <ClInclude Include="src\internal\fsutil.h" />
+    <ClInclude Include="include\wrapcrypt\ecdh.h" />
+    <ClInclude Include="include\wrapcrypt\ecdsa.h" />
+    <ClInclude Include="include\wrapcrypt\engine.h" />
+    <ClInclude Include="include\wrapcrypt\hash.h" />
+    <ClInclude Include="include\wrapcrypt\kdf.h" />
+    <ClInclude Include="include\wrapcrypt\legacy\aes.h" />
+    <ClInclude Include="include\wrapcrypt\legacy\des.h" />
+    <ClInclude Include="include\wrapcrypt\legacy\dsa.h" />
+    <ClInclude Include="include\wrapcrypt\masterkey.h" />
+    <ClInclude Include="include\wrapcrypt\rsa.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
