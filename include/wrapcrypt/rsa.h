@@ -1,3 +1,8 @@
+/**
+ * @file rsa.h
+ * @brief RSA keys on disk, RSA-OAEP encryption and RSA-PSS signatures.
+ */
+
 #ifndef WRAPCRYPT_RSA_H
 #define WRAPCRYPT_RSA_H
 
@@ -6,7 +11,7 @@
 #include <wrapcrypt/common.h>
 #include <wrapcrypt/hash.h>
 
-/* Suffixes of the key files: dir/<name>.rsa.priv.pem and dir/<name>.rsa.pub.pem */
+ /* Suffixes of the key files: dir/<name>.rsa.priv.pem and dir/<name>.rsa.pub.pem */
 #define WCR_RSA_PRIV_SUFFIX ".rsa.priv.pem"
 #define WCR_RSA_PUB_SUFFIX  ".rsa.pub.pem"
 
@@ -18,28 +23,44 @@
 extern "C" {
 #endif
 
-	/*
-	 * name selects the key inside dir: letters, digits, '-', '_', '.', not starting
-	 * with '.', at most 64 characters.
+	/**
+	 * @brief Loads an RSA keypair saved with wcr_rsa_create().
+	 *
+	 * @param dir      Folder with the key files.
+	 * @param name     Key name inside @p dir: letters, digits, '-', '_', '.', not
+	 *                 starting with '.', at most 64 characters.
+	 * @param password Password of the private key; only read, never modified.
+	 * @param out      Receives the key; free it with wcr_rsa_free().
+	 *                 Set to NULL on error.
+	 *
+	 * @return WCR_OK on success,
+	 *         WCR_ERR_NOT_FOUND if there is no such key,
+	 *         WCR_ERR_AUTH on a wrong password or a corrupt key file,
+	 *         WCR_ERR_FORMAT if the key is smaller than WCR_RSA_MIN_BITS,
+	 *         WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_IO.
 	 */
-
-	 /*
-	  * Loads the RSA keypair name from dir.
-	  * password is only read, never modified or freed.
-	  * Returns WCR_OK, WCR_ERR_NOT_FOUND (no such key), WCR_ERR_AUTH (wrong password
-	  * or corrupt key file), WCR_ERR_FORMAT (key smaller than WCR_RSA_MIN_BITS) or another wcr_err.
-	  * On success the caller owns *out and frees it with wcr_rsa_free.
-	  */
-	WCR_MUST_CHECK int wcr_rsa_load(const char* dir, const char* name,
+	WCR_API WCR_MUST_CHECK int wcr_rsa_load(const char* dir, const char* name,
 		const char* password, RSA** out);
 
-	/*
-	 * Generates a new RSA keypair of bits (WCR_RSA_MIN_BITS..WCR_RSA_MAX_BITS) and saves
-	 * it in dir as name; the private key as encrypted PKCS#8 with password (must not be
-	 * empty). Refuses to overwrite an existing key (WCR_ERR_EXISTS). password is only read.
-	 * On success the caller owns *out and frees it with wcr_rsa_free.
+	/**
+	 * @brief Generates an RSA keypair and saves it in a folder.
+	 *
+	 * Writes dir/<name>.rsa.priv.pem and dir/<name>.rsa.pub.pem. The private key is
+	 * encrypted PKCS#8: AES-256-CBC, key derived with PBKDF2-HMAC-SHA256 and 600000
+	 * iterations. An existing key is never overwritten.
+	 *
+	 * @param dir      Folder for the key files; created if missing.
+	 * @param name     Key name, same rules as in wcr_rsa_load().
+	 * @param password Protects the private key: 1 to 1024 bytes; only read.
+	 * @param bits     Key size, WCR_RSA_MIN_BITS to WCR_RSA_MAX_BITS.
+	 * @param out      Receives the key; free it with wcr_rsa_free().
+	 *                 Set to NULL on error.
+	 *
+	 * @return WCR_OK on success,
+	 *         WCR_ERR_EXISTS if a key with this name already exists,
+	 *         WCR_ERR_ARGS, WCR_ERR_MEMORY, WCR_ERR_IO or WCR_ERR_CRYPTO.
 	 */
-	WCR_MUST_CHECK int wcr_rsa_create(const char* dir, const char* name,
+	WCR_API WCR_MUST_CHECK int wcr_rsa_create(const char* dir, const char* name,
 		const char* password, int bits, RSA** out);
 
 	/**
@@ -57,7 +78,7 @@ extern "C" {
 	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO.
 	 *         On failure after argument checks, @p out is wiped and *@p out_len is 0.
 	 */
-	WCR_MUST_CHECK int wcr_rsa_encrypt(RSA* key, const unsigned char* in, size_t in_len,
+	WCR_API WCR_MUST_CHECK int wcr_rsa_encrypt(RSA* key, const unsigned char* in, size_t in_len,
 		unsigned char* out, size_t* out_len);
 
 	/**
@@ -75,7 +96,7 @@ extern "C" {
 	 *         WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO.
 	 *         If decryption fails, @p out is wiped and *@p out_len is 0.
 	 */
-	WCR_MUST_CHECK int wcr_rsa_decrypt(RSA* key, const unsigned char* in, size_t in_len,
+	WCR_API WCR_MUST_CHECK int wcr_rsa_decrypt(RSA* key, const unsigned char* in, size_t in_len,
 		unsigned char* out, size_t* out_len);
 
 	/**
@@ -98,7 +119,7 @@ extern "C" {
 	 * @warning MD5 and SHA-1 are accepted for compatibility only. Both are broken
 	 *          for collisions; use SHA-256 or stronger for new signatures.
 	 */
-	WCR_MUST_CHECK int wcr_rsa_sign(RSA* key, wcr_hash_alg alg, const unsigned char* data,
+	WCR_API WCR_MUST_CHECK int wcr_rsa_sign(RSA* key, wcr_hash_alg alg, const unsigned char* data,
 		size_t len, unsigned char* sig, size_t* sig_len);
 
 	/**
@@ -119,14 +140,24 @@ extern "C" {
 	 *         WCR_ERR_ARGS on bad arguments,
 	 *         WCR_ERR_MEMORY or WCR_ERR_CRYPTO on internal failure.
 	 */
-	WCR_MUST_CHECK int wcr_rsa_verify(RSA* key, wcr_hash_alg alg, const unsigned char* data,
+	WCR_API WCR_MUST_CHECK int wcr_rsa_verify(RSA* key, wcr_hash_alg alg, const unsigned char* data,
 		size_t len, const unsigned char* sig, size_t sig_len);
 
-	/* Size in bytes of the modulus: the length of a ciphertext or a signature. */
-	size_t wcr_rsa_size(const RSA* key);
+	/**
+	 * @brief Returns the RSA modulus size in bytes.
+	 *
+	 * This is the length of a signature or ciphertext produced with @p key.
+	 *
+	 * @param key RSA key (public or private).
+	 * @return Modulus size in bytes, or 0 if @p key is NULL or empty.
+	 */
+	WCR_API size_t wcr_rsa_size(const RSA* key);
 
-	/* Frees a key from wcr_rsa_load or wcr_rsa_create and sets *key to NULL. NULL is ignored. */
-	void wcr_rsa_free(RSA** key);
+	/**
+	 * @brief Frees a key and sets *@p key to NULL.
+	 * @param key Address of the key pointer. NULL or *key == NULL is ignored.
+	 */
+	WCR_API void wcr_rsa_free(RSA** key);
 
 #ifdef __cplusplus
 }

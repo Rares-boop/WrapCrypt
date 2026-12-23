@@ -30,4 +30,7 @@ void test_common(void) {
 
 	check(WCR_OK == 0 && WCR_ERR_ARGS < 0 && WCR_ERR_CRYPTO < 0,
 		"codes: 0 is success, negative is error");
+
+	check(strcmp(wcr_version(), WCR_VERSION_STRING) == 0,
+		"version: the loaded library matches the headers");
 }

@@ -60,7 +60,7 @@ x86/
 [Bb]in/
 [Oo]bj/
 [Ll]og/
-[Bb]uild/
+[Bb]uild*/
 out/
 
 # ===== C/C++ build artifacts =====

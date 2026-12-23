@@ -1,5 +1,9 @@
 <Project>
   <PropertyGroup>
-    <OPENSSL_DIR Condition="'$(OPENSSL_DIR)' == ''">$(MSBuildThisFileDirectory)third_party\openssl</OPENSSL_DIR>
+    <OPENSSL_ARCH>win32</OPENSSL_ARCH>
+    <OPENSSL_ARCH Condition="'$(Platform)' == 'x64'">x64</OPENSSL_ARCH>
+    <OPENSSL_DIR Condition="'$(OPENSSL_DIR)' == ''">$(MSBuildThisFileDirectory)third_party\openssl\$(OPENSSL_ARCH)</OPENSSL_DIR>
+    <OPENSSL_DLL>libcrypto-1_1.dll</OPENSSL_DLL>
+    <OPENSSL_DLL Condition="'$(Platform)' == 'x64'">libcrypto-1_1-x64.dll</OPENSSL_DLL>
   </PropertyGroup>
 </Project>

@@ -34,7 +34,7 @@ extern "C" {
 	 *         On error, any bytes already written to out are wiped.
 	 *         Intermediate secrets (PRK, T blocks) are always wiped.
 	 */
-	WCR_MUST_CHECK int wcr_hkdf(wcr_hash_alg alg, const unsigned char* salt, size_t salt_len,
+	WCR_API WCR_MUST_CHECK int wcr_hkdf(wcr_hash_alg alg, const unsigned char* salt, size_t salt_len,
 		const unsigned char* ikm, size_t ikm_len, const unsigned char* info, size_t info_len,
 		unsigned char* out, size_t out_len);
 
@@ -60,7 +60,7 @@ extern "C" {
 	 * @return WCR_OK, WCR_ERR_ARGS or WCR_ERR_CRYPTO.
 	 *         On error, out is wiped if derivation was attempted.
 	 */
-	WCR_MUST_CHECK int wcr_pbkdf2(wcr_hash_alg alg, const char* password, size_t password_len,
+	WCR_API WCR_MUST_CHECK int wcr_pbkdf2(wcr_hash_alg alg, const char* password, size_t password_len,
 		const unsigned char* salt, size_t salt_len, unsigned iterations,
 		unsigned char* out, size_t out_len);
 

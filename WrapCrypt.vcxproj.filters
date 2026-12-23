@@ -164,5 +164,8 @@
     <ClInclude Include="src\internal\pemutil.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="include\wrapcrypt\export.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
 </Project>

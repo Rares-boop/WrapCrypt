@@ -39,6 +39,7 @@ int wcr_ec_load(const char* dir, const char* name, const char* password, EC_KEY*
 	int rc;
 	char* priv_path = NULL;
 	FILE* fpriv = NULL;
+	BIO* bio = NULL;
 	EC_KEY* ec_keypair = NULL;
 
 	if (!dir || !name || !password || !out) {
@@ -71,7 +72,10 @@ int wcr_ec_load(const char* dir, const char* name, const char* password, EC_KEY*
 		}
 	}
 
-	ec_keypair = PEM_read_ECPrivateKey(fpriv, NULL, NULL, (void*)password);
+	rc = wcr_bio_from_file(fpriv, &bio);
+	if (rc < 0) goto cleanup;
+
+	ec_keypair = PEM_read_bio_ECPrivateKey(bio, NULL, NULL, (void*)password);
 
 	if (!ec_keypair) {
 		rc = WCR_ERR_AUTH;
@@ -94,6 +98,9 @@ int wcr_ec_load(const char* dir, const char* name, const char* password, EC_KEY*
 	rc = WCR_OK;
 
 cleanup:
+	BIO_free(bio);
+	bio = NULL;
+
 	if (rc < 0) {
 		wcr_ec_free(&ec_keypair);
 	}
@@ -109,14 +116,15 @@ cleanup:
 	return rc;
 }
 
-static int save_ec_keypair(EC_KEY* ec_keypair, const char *dir, const char* name,
-	const char *password) {
+static int save_ec_keypair(EC_KEY* ec_keypair, const char* dir, const char* name,
+	const char* password) {
 	int rc;
 	char* pub_path = NULL;
 	char* pub_tmp = NULL;
 	char* priv_path = NULL;
 	char* priv_tmp = NULL;
 	FILE* fpub = NULL, * fpriv = NULL;
+	BIO* bio = NULL;
 	EVP_PKEY* pkey = NULL;
 
 	if (!ec_keypair || !dir || !name || !password || strlen(password) == 0) {
@@ -145,10 +153,19 @@ static int save_ec_keypair(EC_KEY* ec_keypair, const char *dir, const char* name
 		goto cleanup;
 	}
 
-	if (!PEM_write_EC_PUBKEY(fpub, ec_keypair)) {
+	bio = BIO_new(BIO_s_mem());
+	if (!bio) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (!PEM_write_bio_EC_PUBKEY(bio, ec_keypair)) {
 		rc = WCR_ERR_CRYPTO;
 		goto cleanup;
 	}
+
+	rc = wcr_bio_to_file(bio, fpub);
+	if (rc < 0) goto cleanup;
 
 	fpriv = fopen(priv_tmp, "wb");
 	if (!fpriv) {
@@ -180,6 +197,9 @@ static int save_ec_keypair(EC_KEY* ec_keypair, const char *dir, const char* name
 	rc = WCR_OK;
 
 cleanup:
+	BIO_free(bio);
+	bio = NULL;
+
 	EVP_PKEY_free(pkey);
 	pkey = NULL;
 
@@ -213,7 +233,7 @@ cleanup:
 	return rc;
 }
 
-int wcr_ec_generate(int nid, EC_KEY **out) {
+int wcr_ec_generate(int nid, EC_KEY** out) {
 	int rc;
 	EC_KEY* ec_keypair = NULL;
 
@@ -245,7 +265,7 @@ int wcr_ec_generate(int nid, EC_KEY **out) {
 
 	rc = WCR_OK;
 
-cleanup:	
+cleanup:
 	if (rc < 0) {
 		wcr_ec_free(&ec_keypair);
 	}

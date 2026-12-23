@@ -43,7 +43,7 @@ extern "C" {
 	 *         WCR_ERR_MEMORY or WCR_ERR_CRYPTO on failure.
 	 *         On failure after argument checks, @p out is wiped.
 	 */
-	WCR_MUST_CHECK int wcr_ecdh_derive(const EC_KEY* key, const EC_KEY* peer, wcr_hash_alg alg,
+	WCR_API WCR_MUST_CHECK int wcr_ecdh_derive(const EC_KEY* key, const EC_KEY* peer, wcr_hash_alg alg,
 		const unsigned char* salt, size_t salt_len,
 		const unsigned char* info, size_t info_len,
 		unsigned char* out, size_t out_len);

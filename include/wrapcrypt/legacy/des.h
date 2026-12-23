@@ -26,7 +26,7 @@ extern "C" {
 	 * @param schedule  receives the key schedule used by the file functions
 	 * @return WCR_OK, WCR_ERR_ARGS or WCR_ERR_CRYPTO. On error both outputs are wiped.
 	 */
-	WCR_MUST_CHECK int wcr_des_set_key(DES_cblock* key, DES_key_schedule* schedule);
+	WCR_API WCR_MUST_CHECK int wcr_des_set_key(DES_cblock* key, DES_key_schedule* schedule);
 
 	/**
 	 * @brief Encrypts a file with DES-CBC and PKCS#7 padding (no authentication).
@@ -39,7 +39,7 @@ extern "C" {
 	 * @param out_path  output file
 	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_NOT_FOUND (in_path), WCR_ERR_IO or WCR_ERR_CRYPTO
 	 */
-	WCR_MUST_CHECK int wcr_des_cbc_encrypt_file(const DES_key_schedule* schedule,
+	WCR_API WCR_MUST_CHECK int wcr_des_cbc_encrypt_file(const DES_key_schedule* schedule,
 		const char* in_path, const char* out_path);
 
 	/**
@@ -57,7 +57,7 @@ extern "C" {
 	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_NOT_FOUND (in_path),
 	 *         WCR_ERR_FORMAT (bad length or padding) or WCR_ERR_IO
 	 */
-	WCR_MUST_CHECK int wcr_des_cbc_decrypt_file(const DES_key_schedule* schedule,
+	WCR_API WCR_MUST_CHECK int wcr_des_cbc_decrypt_file(const DES_key_schedule* schedule,
 		const char* in_path, const char* out_path);
 
 #ifdef __cplusplus

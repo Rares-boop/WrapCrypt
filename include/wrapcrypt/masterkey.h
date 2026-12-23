@@ -33,8 +33,8 @@ extern "C" {
 	 * @param key_len     16, 24 or 32
 	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_MEMORY, WCR_ERR_EXISTS, WCR_ERR_IO or WCR_ERR_CRYPTO
 	 */
-	WCR_MUST_CHECK int wcr_master_key_save(const char* dir, const char* name, const char* password,
-		const unsigned char* master_key, size_t key_len); 
+	WCR_API WCR_MUST_CHECK int wcr_master_key_save(const char* dir, const char* name, const char* password,
+		const unsigned char* master_key, size_t key_len);
 
 	/**
 	 * @brief Loads an AES master key saved with wcr_master_key_save.
@@ -55,7 +55,7 @@ extern "C" {
 	 *         WCR_ERR_IO or WCR_ERR_CRYPTO.
 	 *         On error master_key_out is wiped and must not be used.
 	 */
-	WCR_MUST_CHECK int wcr_master_key_load(const char* dir, const char* name, const char* password,
+	WCR_API WCR_MUST_CHECK int wcr_master_key_load(const char* dir, const char* name, const char* password,
 		unsigned char* master_key_out, size_t key_len);
 
 #ifdef __cplusplus

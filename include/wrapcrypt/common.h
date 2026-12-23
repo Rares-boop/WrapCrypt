@@ -7,6 +7,13 @@
 #define WRAPCRYPT_COMMON_H
 
 #include <stddef.h>
+#include <wrapcrypt/export.h>
+
+ /* Library version. wcr_version() gives the version of the library actually loaded. */
+#define WCR_VERSION_MAJOR  1
+#define WCR_VERSION_MINOR  0
+#define WCR_VERSION_PATCH  0
+#define WCR_VERSION_STRING "1.0.0"
 
  /**
   * @def WCR_MUST_CHECK
@@ -57,7 +64,7 @@ extern "C" {
 	 * @param buf Buffer to wipe. NULL is ignored.
 	 * @param len Number of bytes to wipe.
 	 */
-	void wcr_secure_wipe(void* buf, size_t len);
+	WCR_API void wcr_secure_wipe(void* buf, size_t len);
 
 	/**
 	 * @brief Wipes a heap string, frees it and sets the pointer to NULL.
@@ -66,7 +73,7 @@ extern "C" {
 	 *
 	 * @param str Address of the string pointer. NULL or *str == NULL is ignored.
 	 */
-	void wcr_free_string(char** str);
+	WCR_API void wcr_free_string(char** str);
 
 	/**
 	 * @brief Returns a short English description of a wrapcrypt return code.
@@ -75,7 +82,17 @@ extern "C" {
 	 * @return A static string; never NULL. Unknown codes give "unknown error".
 	 *         The string must not be freed or modified.
 	 */
-	const char* wcr_strerror(int code);
+	WCR_API const char* wcr_strerror(int code);
+
+	/**
+	 * @brief Returns the version of the library, e.g. "1.0.0".
+	 *
+	 * Compare it with WCR_VERSION_STRING to detect a DLL that does not match
+	 * the headers the program was compiled with.
+	 *
+	 * @return A static string; must not be freed or modified.
+	 */
+	WCR_API const char* wcr_version(void);
 
 #ifdef __cplusplus
 }

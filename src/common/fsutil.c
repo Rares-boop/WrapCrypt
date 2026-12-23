@@ -18,7 +18,7 @@
 
 #ifdef _WIN32
 #include <io.h>
-#include <Windows.h>
+#include <windows.h>
 #include <direct.h>
 #else
 #include <unistd.h>

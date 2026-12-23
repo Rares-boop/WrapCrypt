@@ -18,7 +18,7 @@ extern "C" {
 	 * @param key DSA key (public or private).
 	 * @return Maximum signature size in bytes, or 0 if @p key is NULL or empty.
 	 */
-	size_t wcr_dsa_size(const DSA* key);
+	WCR_API size_t wcr_dsa_size(const DSA* key);
 
 	/**
 	 * @brief Signs a precomputed hash with DSA.
@@ -34,7 +34,7 @@ extern "C" {
 	 *         On failure after the argument checks, @p sig is wiped and
 	 *         *@p sig_len is 0.
 	 */
-	WCR_MUST_CHECK int wcr_dsa_sign(DSA* key, wcr_hash_alg alg, const unsigned char* data,
+	WCR_API WCR_MUST_CHECK int wcr_dsa_sign(DSA* key, wcr_hash_alg alg, const unsigned char* data,
 		size_t len, unsigned char* sig, size_t* sig_len);
 
 	/**
@@ -49,7 +49,7 @@ extern "C" {
 	 * @return WCR_OK if valid, WCR_ERR_AUTH if invalid or malformed,
 	 *         WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO.
 	 */
-	WCR_MUST_CHECK int wcr_dsa_verify(DSA* key, wcr_hash_alg alg, const unsigned char* data,
+	WCR_API WCR_MUST_CHECK int wcr_dsa_verify(DSA* key, wcr_hash_alg alg, const unsigned char* data,
 		size_t len, const unsigned char* sig, size_t sig_len);
 
 #ifdef __cplusplus

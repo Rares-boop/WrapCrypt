@@ -1,6 +1,6 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
-#include <Windows.h>
+#include <windows.h>
 #else
 #include <openssl/crypto.h>
 #endif
@@ -29,6 +29,10 @@ void wcr_free_string(char** str) {
 
 	free(*str);
 	*str = NULL;
+}
+
+const char* wcr_version(void) {
+	return WCR_VERSION_STRING;
 }
 
 const char* wcr_strerror(int code) {

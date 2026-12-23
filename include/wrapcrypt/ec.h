@@ -1,10 +1,15 @@
+/**
+ * @file ec.h
+ * @brief EC keys: on disk, in memory, public key export and import.
+ */
+
 #ifndef WRAPCRYPT_EC_H
 #define WRAPCRYPT_EC_H
 
 #include <openssl/ec.h>
 #include <wrapcrypt/common.h>
 
-/* Suffixes of the key files: dir/<name>.ec.priv.pem and dir/<name>.ec.pub.pem */
+ /* Suffixes of the key files: dir/<name>.ec.priv.pem and dir/<name>.ec.pub.pem */
 #define WCR_EC_PRIV_SUFFIX  ".ec.priv.pem"
 #define WCR_EC_PUB_SUFFIX   ".ec.pub.pem"
 
@@ -16,38 +21,61 @@ extern "C" {
 #endif
 
 	/*
-	 * Allowed curves (nid): NID_X9_62_prime256v1 (P-256), NID_secp384r1 (P-384),
-	 * NID_secp521r1 (P-521).
-	 * name selects the key inside dir: letters, digits, '-', '_', '.', not starting
-	 * with '.', at most 64 characters. Use one name per role (e.g. "sign", "dh"):
-	 * never use the same key for both signatures and key agreement.
+	 * Curves are selected by OpenSSL nid. Allowed: NID_X9_62_prime256v1 (P-256),
+	 * NID_secp384r1 (P-384) and NID_secp521r1 (P-521).
+	 *
+	 * Use one key per role (e.g. "sign", "dh"): never use the same key for both
+	 * signatures and key agreement.
 	 */
 
-	 /*
-	  * Loads the EC keypair name from dir.
-	  * password is only read, never modified or freed.
-	  * Returns WCR_OK, WCR_ERR_NOT_FOUND (no such key), WCR_ERR_AUTH (wrong password
-	  * or corrupt key file), WCR_ERR_FORMAT (curve not allowed or invalid key)
-	  * or another wcr_err.
-	  * On success the caller owns *out and frees it with wcr_ec_free.
+	 /**
+	  * @brief Loads an EC keypair saved with wcr_ec_create().
+	  *
+	  * @param dir      Folder with the key files.
+	  * @param name     Key name inside @p dir: letters, digits, '-', '_', '.', not
+	  *                 starting with '.', at most 64 characters.
+	  * @param password Password of the private key; only read, never modified.
+	  * @param out      Receives the key; free it with wcr_ec_free().
+	  *                 Set to NULL on error.
+	  *
+	  * @return WCR_OK on success,
+	  *         WCR_ERR_NOT_FOUND if there is no such key,
+	  *         WCR_ERR_AUTH on a wrong password or a corrupt key file,
+	  *         WCR_ERR_FORMAT if the curve is not allowed or the key is invalid,
+	  *         WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_IO.
 	  */
-	WCR_MUST_CHECK int wcr_ec_load(const char* dir, const char* name,
+	WCR_API WCR_MUST_CHECK int wcr_ec_load(const char* dir, const char* name,
 		const char* password, EC_KEY** out);
 
-	/*
-	 * Generates a new EC keypair on curve nid and saves it in dir as name; the private
-	 * key as encrypted PKCS#8. Refuses to overwrite an existing key (WCR_ERR_EXISTS).
-	 * password is only read.
-	 * On success the caller owns *out and frees it with wcr_ec_free.
+	/**
+	 * @brief Generates an EC keypair and saves it in a folder.
+	 *
+	 * Writes dir/<name>.ec.priv.pem and dir/<name>.ec.pub.pem. The private key is
+	 * encrypted PKCS#8: AES-256-CBC, key derived with PBKDF2-HMAC-SHA256 and 600000
+	 * iterations. An existing key is never overwritten.
+	 *
+	 * @param dir      Folder for the key files; created if missing.
+	 * @param name     Key name, same rules as in wcr_ec_load().
+	 * @param password Protects the private key: 1 to 1024 bytes; only read.
+	 * @param nid      One of the allowed curves.
+	 * @param out      Receives the key; free it with wcr_ec_free().
+	 *                 Set to NULL on error.
+	 *
+	 * @return WCR_OK on success,
+	 *         WCR_ERR_EXISTS if a key with this name already exists,
+	 *         WCR_ERR_ARGS, WCR_ERR_MEMORY, WCR_ERR_IO or WCR_ERR_CRYPTO.
 	 */
-	WCR_MUST_CHECK int wcr_ec_create(const char* dir, const char* name,
+	WCR_API WCR_MUST_CHECK int wcr_ec_create(const char* dir, const char* name,
 		const char* password, int nid, EC_KEY** out);
 
-	/*
-	 * Generates an EC keypair on curve nid in memory only (e.g. an ephemeral ECDH key).
-	 * On success the caller owns *out and frees it with wcr_ec_free.
+	/**
+	 * @brief Generates an EC keypair in memory only, e.g. an ephemeral ECDH key.
+	 *
+	 * @param nid One of the allowed curves.
+	 * @param out Receives the key; free it with wcr_ec_free(). Set to NULL on error.
+	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO.
 	 */
-	WCR_MUST_CHECK int wcr_ec_generate(int nid, EC_KEY** out);
+	WCR_API WCR_MUST_CHECK int wcr_ec_generate(int nid, EC_KEY** out);
 
 	/**
 	 * @brief Encodes the public key as bytes, e.g. to send it to the other party.
@@ -60,7 +88,7 @@ extern "C" {
 	 * @return WCR_OK, WCR_ERR_ARGS (bad arguments or too small buffer)
 	 *         or WCR_ERR_CRYPTO.
 	 */
-	WCR_MUST_CHECK int wcr_ec_export_public(const EC_KEY* key,
+	WCR_API WCR_MUST_CHECK int wcr_ec_export_public(const EC_KEY* key,
 		unsigned char* out, size_t* out_len);
 
 	/**
@@ -77,11 +105,14 @@ extern "C" {
 	 * @return WCR_OK, WCR_ERR_FORMAT (malformed or invalid point),
 	 *         WCR_ERR_ARGS, WCR_ERR_MEMORY or WCR_ERR_CRYPTO.
 	 */
-	WCR_MUST_CHECK int wcr_ec_import_public(int nid,
+	WCR_API WCR_MUST_CHECK int wcr_ec_import_public(int nid,
 		const unsigned char* in, size_t in_len, EC_KEY** out);
 
-	/* Frees a key and sets *key to NULL. NULL is ignored. */
-	void wcr_ec_free(EC_KEY** key);
+	/**
+	 * @brief Frees a key and sets *@p key to NULL.
+	 * @param key Address of the key pointer. NULL or *key == NULL is ignored.
+	 */
+	WCR_API void wcr_ec_free(EC_KEY** key);
 
 #ifdef __cplusplus
 }

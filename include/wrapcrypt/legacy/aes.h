@@ -31,7 +31,7 @@ extern "C" {
 	 *                 only); may be NULL, but not both
 	 * @return WCR_OK, WCR_ERR_ARGS or WCR_ERR_CRYPTO. On error both schedules are wiped.
 	 */
-	WCR_MUST_CHECK int wcr_aes_set_key(const unsigned char* key, size_t key_len,
+	WCR_API WCR_MUST_CHECK int wcr_aes_set_key(const unsigned char* key, size_t key_len,
 		AES_KEY* enc, AES_KEY* dec);
 
 	/**
@@ -41,7 +41,7 @@ extern "C" {
 	 * @param out_path  output file
 	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_NOT_FOUND (in_path), WCR_ERR_IO or WCR_ERR_CRYPTO
 	 */
-	WCR_MUST_CHECK int wcr_aes_cbc_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_cbc_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
 
 	/**
 	 * @brief Decrypts a file produced by wcr_aes_cbc_encrypt_file.
@@ -51,56 +51,56 @@ extern "C" {
 	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_NOT_FOUND (in_path),
 	 *         WCR_ERR_FORMAT (bad length or padding) or WCR_ERR_IO
 	 */
-	WCR_MUST_CHECK int wcr_aes_cbc_decrypt_file(const AES_KEY* dec, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_cbc_decrypt_file(const AES_KEY* dec, const char* in_path, const char* out_path);
 
 	/**
 	 * @brief Encrypts a file with AES-PCBC (propagating CBC) and PKCS#7 padding.
 	 * @return same codes as wcr_aes_cbc_encrypt_file
 	 */
-	WCR_MUST_CHECK int wcr_aes_pcbc_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_pcbc_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
 
 	/**
 	 * @brief Decrypts a file produced by wcr_aes_pcbc_encrypt_file.
 	 * @return same codes as wcr_aes_cbc_decrypt_file
 	 */
-	WCR_MUST_CHECK int wcr_aes_pcbc_decrypt_file(const AES_KEY* dec, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_pcbc_decrypt_file(const AES_KEY* dec, const char* in_path, const char* out_path);
 
 	/**
 	 * @brief Encrypts a file with AES-CFB-128 (no padding).
 	 * @return same codes as wcr_aes_cbc_encrypt_file
 	 */
-	WCR_MUST_CHECK int wcr_aes_cfb_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_cfb_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
 
 	/**
 	 * @brief Decrypts a file produced by wcr_aes_cfb_encrypt_file. Uses the encryption schedule.
 	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_NOT_FOUND (in_path),
 	 *         WCR_ERR_FORMAT (shorter than the IV) or WCR_ERR_IO
 	 */
-	WCR_MUST_CHECK int wcr_aes_cfb_decrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_cfb_decrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
 
 	/**
 	 * @brief Encrypts a file with AES-OFB (no padding).
 	 * @return same codes as wcr_aes_cbc_encrypt_file
 	 */
-	WCR_MUST_CHECK int wcr_aes_ofb_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_ofb_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
 
 	/**
 	 * @brief Decrypts a file produced by wcr_aes_ofb_encrypt_file. Uses the encryption schedule.
 	 * @return same codes as wcr_aes_cfb_decrypt_file
 	 */
-	WCR_MUST_CHECK int wcr_aes_ofb_decrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_ofb_decrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
 
 	/**
 	 * @brief Encrypts a file with AES-CTR (no padding).
 	 * @return same codes as wcr_aes_cbc_encrypt_file
 	 */
-	WCR_MUST_CHECK int wcr_aes_ctr_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_ctr_encrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
 
 	/**
 	 * @brief Decrypts a file produced by wcr_aes_ctr_encrypt_file. Uses the encryption schedule.
 	 * @return same codes as wcr_aes_cfb_decrypt_file
 	 */
-	WCR_MUST_CHECK int wcr_aes_ctr_decrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
+	WCR_API WCR_MUST_CHECK int wcr_aes_ctr_decrypt_file(const AES_KEY* enc, const char* in_path, const char* out_path);
 
 #ifdef __cplusplus
 }

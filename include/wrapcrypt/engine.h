@@ -45,7 +45,7 @@ extern "C" {
 	 * @brief Fills opts with safe defaults: AES, CTR, HMAC-SHA256, 600000 iterations.
 	 * @param opts  options to initialize; NULL is ignored
 	 */
-	void wcr_file_opts_init(wcr_file_opts* opts);
+	WCR_API void wcr_file_opts_init(wcr_file_opts* opts);
 
 	/**
 	 * @brief Encrypts a file with a key (encrypt-then-MAC).
@@ -64,7 +64,7 @@ extern "C" {
 	 * @return WCR_OK, WCR_ERR_ARGS, WCR_ERR_MEMORY, WCR_ERR_NOT_FOUND (in_path),
 	 *         WCR_ERR_EXISTS (out_path), WCR_ERR_IO or WCR_ERR_CRYPTO
 	 */
-	WCR_MUST_CHECK int wcr_encrypt_file(const wcr_file_opts* opts,
+	WCR_API WCR_MUST_CHECK int wcr_encrypt_file(const wcr_file_opts* opts,
 		const unsigned char* key, size_t key_len,
 		const char* in_path, const char* out_path);
 
@@ -84,7 +84,7 @@ extern "C" {
 	 *         unsupported header), WCR_ERR_AUTH (wrong key or modified file),
 	 *         WCR_ERR_IO or WCR_ERR_CRYPTO
 	 */
-	WCR_MUST_CHECK int wcr_decrypt_file(const unsigned char* key, size_t key_len,
+	WCR_API WCR_MUST_CHECK int wcr_decrypt_file(const unsigned char* key, size_t key_len,
 		const char* in_path, const char* out_path);
 
 	/**
@@ -99,7 +99,7 @@ extern "C" {
 	 * @param out_path  must not exist
 	 * @return same codes as wcr_encrypt_file
 	 */
-	WCR_MUST_CHECK int wcr_encrypt_file_password(const wcr_file_opts* opts,
+	WCR_API WCR_MUST_CHECK int wcr_encrypt_file_password(const wcr_file_opts* opts,
 		const char* password, const char* in_path, const char* out_path);
 
 	/**
@@ -113,7 +113,7 @@ extern "C" {
 	 * @param out_path  must not exist
 	 * @return same codes as wcr_decrypt_file; WCR_ERR_AUTH also for a wrong password
 	 */
-	WCR_MUST_CHECK int wcr_decrypt_file_password(const char* password,
+	WCR_API WCR_MUST_CHECK int wcr_decrypt_file_password(const char* password,
 		const char* in_path, const char* out_path);
 
 #ifdef __cplusplus

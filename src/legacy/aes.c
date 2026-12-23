@@ -24,14 +24,14 @@ int wcr_aes_set_key(const unsigned char* key, size_t key_len, AES_KEY* enc, AES_
 	}
 
 	if (enc) {
-		if (AES_set_encrypt_key(key, (int) (key_len * 8), enc) != 0) {
+		if (AES_set_encrypt_key(key, (int)(key_len * 8), enc) != 0) {
 			rc = WCR_ERR_CRYPTO;
 			goto cleanup;
 		}
 	}
 
 	if (dec) {
-		if (AES_set_decrypt_key(key, (int) (key_len * 8), dec) != 0) {
+		if (AES_set_decrypt_key(key, (int)(key_len * 8), dec) != 0) {
 			rc = WCR_ERR_CRYPTO;
 			goto cleanup;
 		}
@@ -212,7 +212,8 @@ int wcr_aes_cbc_decrypt_file(const AES_KEY* dec, const char* in_path, const char
 
 	memcpy(previous_block, iv, WCR_AES_IV_LEN);
 	while (block_counter < no_aes_blocks - 1) {
-		if (fread(ciphertext_block, sizeof(unsigned char), AES_BLOCK_SIZE, fenc) != AES_BLOCK_SIZE) {
+		if (fread(ciphertext_block, sizeof(unsigned char), AES_BLOCK_SIZE, fenc)
+			!= AES_BLOCK_SIZE) {
 			rc = ferror(fenc) ? WCR_ERR_IO : WCR_ERR_FORMAT;
 			goto cleanup;
 		}
@@ -225,7 +226,8 @@ int wcr_aes_cbc_decrypt_file(const AES_KEY* dec, const char* in_path, const char
 
 		memcpy(previous_block, ciphertext_block, AES_BLOCK_SIZE);
 
-		if (fwrite(restored_block, sizeof(unsigned char), AES_BLOCK_SIZE, fdec) != AES_BLOCK_SIZE) {
+		if (fwrite(restored_block, sizeof(unsigned char), AES_BLOCK_SIZE, fdec)
+			!= AES_BLOCK_SIZE) {
 			rc = WCR_ERR_IO;
 			goto cleanup;
 		}
@@ -257,7 +259,8 @@ int wcr_aes_cbc_decrypt_file(const AES_KEY* dec, const char* in_path, const char
 		}
 	}
 
-	if (fwrite(restored_block, sizeof(unsigned char), (size_t) (AES_BLOCK_SIZE - pad), fdec) != (size_t) (AES_BLOCK_SIZE - pad)) {
+	if (fwrite(restored_block, sizeof(unsigned char), (size_t)(AES_BLOCK_SIZE - pad), fdec)
+		!= (size_t)(AES_BLOCK_SIZE - pad)) {
 		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
@@ -343,7 +346,8 @@ int wcr_aes_pcbc_encrypt_file(const AES_KEY* enc, const char* in_path, const cha
 
 		AES_encrypt(plaintext_block, ciphertext_block, enc);
 
-		if (fwrite(ciphertext_block, sizeof(unsigned char), AES_BLOCK_SIZE, fenc) != AES_BLOCK_SIZE) {
+		if (fwrite(ciphertext_block, sizeof(unsigned char), AES_BLOCK_SIZE, fenc)
+			!= AES_BLOCK_SIZE) {
 			rc = WCR_ERR_IO;
 			goto cleanup;
 		}
@@ -366,7 +370,8 @@ int wcr_aes_pcbc_encrypt_file(const AES_KEY* enc, const char* in_path, const cha
 	}
 
 	AES_encrypt(plaintext_block, ciphertext_block, enc);
-	if (fwrite(ciphertext_block, sizeof(unsigned char), AES_BLOCK_SIZE, fenc) != AES_BLOCK_SIZE) {
+	if (fwrite(ciphertext_block, sizeof(unsigned char), AES_BLOCK_SIZE, fenc)
+		!= AES_BLOCK_SIZE) {
 		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
@@ -450,7 +455,8 @@ int wcr_aes_pcbc_decrypt_file(const AES_KEY* dec, const char* in_path, const cha
 
 	memcpy(previous_block, iv, WCR_AES_IV_LEN);
 	while (block_counter < no_aes_blocks - 1) {
-		if (fread(ciphertext_block, sizeof(unsigned char), AES_BLOCK_SIZE, fenc) != AES_BLOCK_SIZE) {
+		if (fread(ciphertext_block, sizeof(unsigned char), AES_BLOCK_SIZE, fenc)
+			!= AES_BLOCK_SIZE) {
 			rc = ferror(fenc) ? WCR_ERR_IO : WCR_ERR_FORMAT;
 			goto cleanup;
 		}
@@ -462,7 +468,8 @@ int wcr_aes_pcbc_decrypt_file(const AES_KEY* dec, const char* in_path, const cha
 			previous_block[i] = restored_block[i] ^ ciphertext_block[i];
 		}
 
-		if (fwrite(restored_block, sizeof(unsigned char), AES_BLOCK_SIZE, fdec) != AES_BLOCK_SIZE) {
+		if (fwrite(restored_block, sizeof(unsigned char), AES_BLOCK_SIZE, fdec)
+			!= AES_BLOCK_SIZE) {
 			rc = WCR_ERR_IO;
 			goto cleanup;
 		}
@@ -497,7 +504,7 @@ int wcr_aes_pcbc_decrypt_file(const AES_KEY* dec, const char* in_path, const cha
 	}
 
 	if (fwrite(restored_block, sizeof(unsigned char),
-		(size_t) (AES_BLOCK_SIZE - pad), fdec) != (size_t) (AES_BLOCK_SIZE - pad)) {
+		(size_t)(AES_BLOCK_SIZE - pad), fdec) != (size_t)(AES_BLOCK_SIZE - pad)) {
 		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
@@ -730,7 +737,7 @@ int wcr_aes_ofb_encrypt_file(const AES_KEY* enc, const char* in_path, const char
 		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
-	
+
 	if (RAND_bytes(iv, WCR_AES_IV_LEN) != 1) {
 		rc = WCR_ERR_CRYPTO;
 		goto cleanup;
@@ -753,7 +760,8 @@ int wcr_aes_ofb_encrypt_file(const AES_KEY* enc, const char* in_path, const char
 			ciphertext_block[i] = ciphertext_block[i] ^ plaintext_block[i];
 		}
 
-		if (fwrite(ciphertext_block, sizeof(unsigned char), bytes_read, fenc) != bytes_read) {
+		if (fwrite(ciphertext_block, sizeof(unsigned char), bytes_read, fenc)
+			!= bytes_read) {
 			rc = WCR_ERR_IO;
 			goto cleanup;
 		}
@@ -895,7 +903,7 @@ int wcr_aes_ctr_encrypt_file(const AES_KEY* enc, const char* in_path, const char
 		rc = (errno == ENOENT) ? WCR_ERR_NOT_FOUND : WCR_ERR_IO;
 		goto cleanup;
 	}
-	if (setvbuf(f, (char*) iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+	if (setvbuf(f, (char*)iobuf, _IOFBF, sizeof(iobuf)) != 0) {
 		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
@@ -943,7 +951,7 @@ cleanup:
 		fclose(f);
 		f = NULL;
 	}
-	
+
 	if (fenc) {
 		if (fclose(fenc) != 0 && rc == WCR_OK) {
 			rc = WCR_ERR_IO;
@@ -970,7 +978,7 @@ int wcr_aes_ctr_decrypt_file(const AES_KEY* enc, const char* in_path, const char
 	size_t bytes_read;
 	unsigned char iobuf[IOBUF_SIZE];
 
-	if (!enc || !in_path|| !out_path) {
+	if (!enc || !in_path || !out_path) {
 		rc = WCR_ERR_ARGS;
 		goto cleanup;
 	}
@@ -986,7 +994,7 @@ int wcr_aes_ctr_decrypt_file(const AES_KEY* enc, const char* in_path, const char
 		rc = WCR_ERR_IO;
 		goto cleanup;
 	}
-	if (setvbuf(fdec, (char*) iobuf, _IOFBF, sizeof(iobuf)) != 0) {
+	if (setvbuf(fdec, (char*)iobuf, _IOFBF, sizeof(iobuf)) != 0) {
 		rc = WCR_ERR_IO;
 		goto cleanup;
 	}

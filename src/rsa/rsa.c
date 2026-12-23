@@ -20,10 +20,11 @@ void wcr_rsa_free(RSA** key) {
 }
 
 int wcr_rsa_load(const char* dir, const char* name,
-	const char* password, RSA** out){
+	const char* password, RSA** out) {
 	int rc;
 	char* priv_path = NULL;
 	FILE* fpriv = NULL;
+	BIO* bio = NULL;
 	RSA* rsa_keypair = NULL;
 
 	if (!dir || !name || !password || !out) {
@@ -57,7 +58,10 @@ int wcr_rsa_load(const char* dir, const char* name,
 		}
 	}
 
-	rsa_keypair = PEM_read_RSAPrivateKey(fpriv, NULL, NULL, (void*)password);
+	rc = wcr_bio_from_file(fpriv, &bio);
+	if (rc < 0) goto cleanup;
+
+	rsa_keypair = PEM_read_bio_RSAPrivateKey(bio, NULL, NULL, (void*)password);
 	if (!rsa_keypair) {
 		rc = WCR_ERR_AUTH;
 		goto cleanup;
@@ -74,6 +78,9 @@ int wcr_rsa_load(const char* dir, const char* name,
 	rc = WCR_OK;
 
 cleanup:
+	BIO_free(bio);
+	bio = NULL;
+
 	if (rc < 0) {
 		RSA_free(rsa_keypair);
 		rsa_keypair = NULL;
@@ -90,7 +97,7 @@ cleanup:
 	return rc;
 }
 
-static int save_rsa_keypair(RSA* rsa_keypair, const char* dir, const char *name,
+static int save_rsa_keypair(RSA* rsa_keypair, const char* dir, const char* name,
 	const char* password) {
 	int rc;
 	char* pub_path = NULL;
@@ -99,6 +106,7 @@ static int save_rsa_keypair(RSA* rsa_keypair, const char* dir, const char *name,
 	char* priv_tmp = NULL;
 	FILE* fpub = NULL;
 	FILE* fpriv = NULL;
+	BIO* bio = NULL;
 	EVP_PKEY* pkey = NULL;
 
 	if (strlen(password) > WCR_PEM_PASSWORD_MAX) {
@@ -121,10 +129,19 @@ static int save_rsa_keypair(RSA* rsa_keypair, const char* dir, const char *name,
 		goto cleanup;
 	}
 
-	if (!PEM_write_RSAPublicKey(fpub, (const RSA*)rsa_keypair)) {
+	bio = BIO_new(BIO_s_mem());
+	if (!bio) {
+		rc = WCR_ERR_MEMORY;
+		goto cleanup;
+	}
+
+	if (!PEM_write_bio_RSAPublicKey(bio, (const RSA*)rsa_keypair)) {
 		rc = WCR_ERR_CRYPTO;
 		goto cleanup;
 	}
+
+	rc = wcr_bio_to_file(bio, fpub);
+	if (rc < 0) goto cleanup;
 
 	fpriv = fopen(priv_tmp, "wb");
 	if (!fpriv) {
@@ -157,6 +174,9 @@ static int save_rsa_keypair(RSA* rsa_keypair, const char* dir, const char *name,
 	rc = WCR_OK;
 
 cleanup:
+	BIO_free(bio);
+	bio = NULL;
+
 	EVP_PKEY_free(pkey);
 	pkey = NULL;
 
@@ -192,7 +212,7 @@ cleanup:
 }
 
 int wcr_rsa_create(const char* dir, const char* name,
-	const char* password, int bits, RSA** out){
+	const char* password, int bits, RSA** out) {
 	int rc;
 	char* priv_path = NULL;
 	FILE* fpriv = NULL;
@@ -525,7 +545,7 @@ int wcr_rsa_encrypt(RSA* key, const unsigned char* in, size_t in_len,
 
 	rc = WCR_OK;
 
-cleanup:	
+cleanup:
 	EVP_PKEY_free(rsa_evp);
 	EVP_PKEY_CTX_free(ctx);
 
@@ -577,7 +597,7 @@ int wcr_rsa_decrypt(RSA* key, const unsigned char* in, size_t in_len,
 		rc = WCR_ERR_CRYPTO;
 		goto cleanup;
 	}
-	
+
 	ctx = EVP_PKEY_CTX_new(rsa_evp, NULL);
 	if (!ctx) {
 		rc = WCR_ERR_MEMORY;
